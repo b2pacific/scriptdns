@@ -49,10 +49,9 @@ const normalizeDomain = (name) => {
 // Returns { protocol, server: { host, port, path } }. protocol is null when
 // no scheme is given; port is 0 when not given so the transport's default
 // applies; path is only set for DoH.
-// Builds the PTR name for an IP: 8.8.4.4 -> 4.4.8.8.in-addr.arpa, and the
-// 32 reversed nibbles under ip6.arpa for IPv6.
-const ptrName = (ip) => {
-  if (net.isIPv4(ip)) return `${ip.split(".").reverse().join(".")}.in-addr.arpa`;
+// Expands an IPv6 address to its 32 hex digits, including "::" and
+// IPv4-mapped forms such as ::ffff:192.0.2.1.
+const expandIPv6 = (ip) => {
   let addr = ip.replace(/%.*$/, "");
   const v4 = addr.match(/(\d+\.\d+\.\d+\.\d+)$/);
   if (v4) {
@@ -63,9 +62,15 @@ const ptrName = (ip) => {
   const h = head ? head.split(":") : [];
   const t = tail ? tail.split(":") : [];
   const groups = addr.includes("::") ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
-  const nibbles = groups.map((g) => g.padStart(4, "0")).join("");
-  return `${nibbles.split("").reverse().join(".")}.ip6.arpa`;
+  return groups.map((g) => g.padStart(4, "0")).join("");
 };
+
+// Builds the PTR name for an IP: 8.8.4.4 -> 4.4.8.8.in-addr.arpa, and the
+// 32 reversed nibbles under ip6.arpa for IPv6.
+const ptrName = (ip) =>
+  net.isIPv4(ip)
+    ? `${ip.split(".").reverse().join(".")}.in-addr.arpa`
+    : `${expandIPv6(ip).split("").reverse().join(".")}.ip6.arpa`;
 
 const parseServer = (arg) => {
   let spec = arg.slice(1);
@@ -102,6 +107,32 @@ const valueFlags = {
   "-p": "protocol", "-ptl": "protocol", "--protocol": "protocol",
   "--timeout": "timeout",
   "--config": "config",
+  "--ecs": "ecs",
+};
+
+// Reads an EDNS Client Subnet such as 192.0.2.0/24 or 2001:db8::/48.
+// The address is masked to the prefix, as RFC 7871 requires.
+const parseSubnet = (value) => {
+  const [ip, prefixText, extra] = value.split("/");
+  const family = net.isIP(ip);
+  const max = family === 4 ? 32 : 128;
+  const prefix = prefixText === undefined ? max : /^\d+$/.test(prefixText) ? Number(prefixText) : NaN;
+  if (!family || extra !== undefined || !(prefix >= 0 && prefix <= max)) {
+    throw new ArgError(`Invalid client subnet: ${value} (use e.g. 192.0.2.0/24)`);
+  }
+  const bytes =
+    family === 4
+      ? ip.split(".").map(Number)
+      : expandIPv6(ip).match(/../g).map((h) => parseInt(h, 16));
+  const masked = bytes.map((b, i) => {
+    const keep = Math.max(0, Math.min(8, prefix - i * 8));
+    return b & ((0xff << (8 - keep)) & 0xff);
+  });
+  const address =
+    family === 4
+      ? masked.join(".")
+      : masked.reduce((g, b, i) => (i % 2 ? g : [...g, ((b << 8) | masked[i + 1]).toString(16)]), []).join(":");
+  return { family: family === 4 ? 1 : 2, ip: address, prefix };
 };
 
 // Reads a duration such as 500ms, 2s or 2 (seconds) into milliseconds.
@@ -122,6 +153,11 @@ const boolFlags = {
   "--no-color": "noColor",
   "--wireformat": "wireformat",
   "-h": "help", "--help": "help",
+  "--do": "dnssec", "--dnssec": "dnssec",
+  "--cd": "cd",
+  "--ad": "ad",
+  "--nsid": "nsid",
+  "--no-rd": "noRd",
 };
 
 // Positional class names. ANY and CS are only accepted with --class, so
@@ -149,6 +185,8 @@ const parseArgs = (argv, defaults = {}) => {
   let networkClass = "IN";
   let classSet = false;
   let timeout;
+  // Header bits and EDNS(0) options for the query; see encodeQuery().
+  const edns = { rd: true, dnssec: false, cd: false, ad: false, nsid: false, ecs: null };
 
   const addType = (value) => {
     const type = value.toUpperCase();
@@ -171,6 +209,9 @@ const parseArgs = (argv, defaults = {}) => {
         return;
       case "config":
         return; // read by src/config.js before parsing
+      case "ecs":
+        edns.ecs = parseSubnet(value);
+        return;
       case "nameserver":
         return addServer(value);
       case "class":
@@ -205,6 +246,8 @@ const parseArgs = (argv, defaults = {}) => {
     } else if (boolFlags[arg]) {
       if (boolFlags[arg] === "wireformat") protocol = "https";
       else if (boolFlags[arg] === "noColor") opts.color = false;
+      else if (boolFlags[arg] === "noRd") edns.rd = false;
+      else if (["dnssec", "cd", "ad", "nsid"].includes(boolFlags[arg])) edns[boolFlags[arg]] = true;
       else opts[boolFlags[arg]] = true;
     } else if (arg.startsWith("@")) {
       addServer(arg);
@@ -264,7 +307,8 @@ const parseArgs = (argv, defaults = {}) => {
     time: opts.time,
     color: opts.color,
     timeout,
+    edns,
   };
 };
 
-module.exports = { parseArgs, ArgError, defaultTypes, queryTypes, normalizeDomain, parseServer, ptrName, parseDuration };
+module.exports = { parseArgs, ArgError, defaultTypes, queryTypes, normalizeDomain, parseServer, ptrName, parseDuration, parseSubnet };

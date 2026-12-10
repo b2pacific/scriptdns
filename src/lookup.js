@@ -31,17 +31,76 @@ const serverLabel = (protocol, server) =>
     ? `${server.host}${server.port === 443 ? "" : `:${server.port}`}${server.path}`
     : `${server.host.includes(":") ? `[${server.host}]` : server.host}:${server.port}`;
 
-const encodeQuery = (name, type, cls) =>
-  dnsPacket.encode({
+// Every query carries an EDNS(0) OPT record advertising a 1232-byte UDP
+// buffer (the DNS Flag Day 2020 value), which avoids most truncation.
+// `edns` sets header bits and options: { rd, ad, cd, dnssec, nsid, ecs }.
+const UDP_PAYLOAD_SIZE = 1232;
+const AD_BIT = 1 << 5;
+const CD_BIT = 1 << 4;
+
+const encodeQuery = (name, type, cls, edns = {}) => {
+  let flags = edns.rd === false ? 0 : dnsPacket.RECURSION_DESIRED;
+  if (edns.ad) flags |= AD_BIT;
+  if (edns.cd) flags |= CD_BIT;
+  const options = [];
+  if (edns.nsid) options.push({ code: "NSID", data: Buffer.alloc(0) });
+  if (edns.ecs) {
+    options.push({
+      code: "CLIENT_SUBNET",
+      family: edns.ecs.family,
+      sourcePrefixLength: edns.ecs.prefix,
+      ip: edns.ecs.ip,
+    });
+  }
+  return dnsPacket.encode({
     type: "query",
     id: crypto.randomInt(1, 65535),
-    flags: dnsPacket.RECURSION_DESIRED,
+    flags,
     questions: [{ type, name, class: cls }],
+    additionals: [
+      {
+        type: "OPT",
+        name: ".",
+        udpPayloadSize: UDP_PAYLOAD_SIZE,
+        flags: edns.dnssec ? dnsPacket.DNSSEC_OK : 0,
+        options,
+      },
+    ],
   });
+};
 
-const queryOne = async (protocol, server, name, type, cls, timeout) => {
+// Extended DNS Error codes, RFC 8914 section 4.
+const edeNames = [
+  "Other", "Unsupported DNSKEY Algorithm", "Unsupported DS Digest Type", "Stale Answer",
+  "Forged Answer", "DNSSEC Indeterminate", "DNSSEC Bogus", "Signature Expired",
+  "Signature Not Yet Valid", "DNSKEY Missing", "RRSIGs Missing", "No Zone Key Bit Set",
+  "NSEC Missing", "Cached Error", "Not Ready", "Blocked", "Censored", "Filtered",
+  "Prohibited", "Stale NXDOMAIN Answer", "Not Authoritative", "Not Supported",
+  "No Reachable Authority", "Network Error", "Invalid Data",
+];
+
+const printable = (buf) => (/^[\x20-\x7e]*$/.test(buf.toString("latin1")) ? buf.toString("latin1") : buf.toString("hex"));
+
+// Notes about a response worth showing next to its records: the server's
+// NSID and any Extended DNS Errors.
+const responseNotes = (packet) => {
+  const opt = (packet.additionals || []).find((rr) => rr.type === "OPT");
+  if (!opt) return [];
+  const notes = [];
+  for (const option of opt.options || []) {
+    if (option.code === 3) notes.push(`NSID "${printable(option.data)}"`);
+    if (option.code === 15 && option.data.length >= 2) {
+      const code = option.data.readUInt16BE(0);
+      const text = option.data.subarray(2).toString("utf8");
+      notes.push(`EDE ${code} (${edeNames[code] || "Unknown"})${text ? `: ${text}` : ""}`);
+    }
+  }
+  return notes;
+};
+
+const queryOne = async (protocol, server, name, type, cls, timeout, edns) => {
   const started = process.hrtime.bigint();
-  const query = encodeQuery(name, type, cls);
+  const query = encodeQuery(name, type, cls, edns);
   let packet = dnsPacket.decode(await send[protocol](query, { ...server, timeout }));
   // A truncated UDP answer is incomplete: ask the same server over TCP
   // (RFC 7766 section 5).
@@ -58,10 +117,10 @@ const resolve = async (protocol, chain, domain, type, opts) => {
   for (const server of chain) {
     const label = serverLabel(protocol, server);
     try {
-      const { packet, elapsed } = await queryOne(protocol, server, domain, type, opts.networkClass, opts.timeout);
-      if (packet.rcode !== "NOERROR") {
-        console.error(`scriptdns: ${type} ${domain}: ${packet.rcode} from ${label}`);
-      }
+      const { packet, elapsed } = await queryOne(protocol, server, domain, type, opts.networkClass, opts.timeout, opts.edns);
+      const notes = responseNotes(packet);
+      if (packet.rcode !== "NOERROR") notes.unshift(packet.rcode);
+      if (notes.length) console.error(`scriptdns: ${type} ${domain}: ${notes.join(", ")} from ${label}`);
       return toRows(packet, { server: label, elapsed, showTime: opts.time });
     } catch (err) {
       errors.push(`${label}: ${err.message}`);
@@ -95,4 +154,4 @@ const lookup = async (opts) => {
   return !results.includes(null);
 };
 
-module.exports = { lookup, queryOne, encodeQuery, defaultServers };
+module.exports = { lookup, queryOne, encodeQuery, responseNotes, defaultServers };

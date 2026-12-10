@@ -145,3 +145,14 @@ test("--timeout takes a duration", () => {
   assert.equal(parseArgs(["example.com", "--timeout", "250ms"]).timeout, 250);
   assert.equal(parseArgs(["example.com"]).timeout, undefined);
 });
+
+test("EDNS flags and options", () => {
+  const { parseSubnet } = require("../src/args");
+  const o = parseArgs(["example.com", "--do", "--cd", "--nsid", "--no-rd", "--ecs", "192.0.2.77/24"]);
+  assert.deepEqual(o.edns, { rd: false, dnssec: true, cd: true, ad: false, nsid: true, ecs: { family: 1, ip: "192.0.2.0", prefix: 24 } });
+  assert.equal(parseArgs(["example.com"]).edns.rd, true);
+  assert.deepEqual(parseSubnet("2001:db8:abcd:12::1/48"), { family: 2, ip: "2001:db8:abcd:0:0:0:0:0", prefix: 48 });
+  assert.deepEqual(parseSubnet("10.1.2.3/20"), { family: 1, ip: "10.1.0.0", prefix: 20 });
+  assert.throws(() => parseSubnet("10.0.0.0/33"), /Invalid client subnet/);
+  assert.throws(() => parseSubnet("example.com/24"), /Invalid client subnet/);
+});

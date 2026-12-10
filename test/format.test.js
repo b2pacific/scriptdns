@@ -47,3 +47,27 @@ test("rows cover answers and authorities, each with the full query time", () => 
     nameserver: "1.1.1.1:53", section: "authority", query_type: "A", time_ms: 42.4,
   });
 });
+
+test("queries carry EDNS with the requested bits and options", () => {
+  const { encodeQuery, responseNotes } = require("../src/lookup");
+  const q = dnsPacket.decode(encodeQuery("example.com", "A", "IN", { rd: false, dnssec: true, cd: true, nsid: true, ecs: { family: 1, ip: "192.0.2.0", prefix: 24 } }));
+  assert.equal(q.flags & dnsPacket.RECURSION_DESIRED, 0);
+  assert.ok(q.flags & (1 << 4));
+  const opt = q.additionals[0];
+  assert.equal(opt.udpPayloadSize, 1232);
+  assert.equal(opt.flag_do, true);
+  assert.deepEqual(opt.options.map((o) => o.code), [3, 8]);
+  assert.equal(opt.options[1].ip, "192.0.2.0");
+
+  const plain = dnsPacket.decode(encodeQuery("example.com", "A", "IN"));
+  assert.ok(plain.flags & dnsPacket.RECURSION_DESIRED);
+  assert.equal(plain.additionals[0].flag_do, false);
+
+  const ede = Buffer.concat([Buffer.from([0, 15]), Buffer.from("blocked by policy")]);
+  const response = dnsPacket.decode(dnsPacket.encode({
+    type: "response",
+    questions: [{ type: "A", name: "example.com" }],
+    additionals: [{ type: "OPT", name: ".", options: [{ code: 3, data: Buffer.from("fra1") }, { code: 15, data: ede }] }],
+  }));
+  assert.deepEqual(responseNotes(response), ['NSID "fra1"', "EDE 15 (Blocked): blocked by policy"]);
+});
