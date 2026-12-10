@@ -130,22 +130,23 @@ const resolve = async (protocol, chain, domain, type, opts) => {
   return null;
 };
 
-// opts: { domains, types, protocol, servers: [{host, port, path}],
-//         networkClass, json, time, timeout }
+// opts: { domains, types, protocol, servers: [{host, port, path, protocol}],
+//         networkClass, json, time, timeout, edns }
 // Every domain is queried for every type. Resolvers given on the command
-// line are each queried; the default resolvers are a fallback chain.
+// line are each queried over their own protocol; the default resolvers,
+// over opts.protocol, are a fallback chain.
 const lookup = async (opts) => {
-  const { domains, types, protocol } = opts;
-  const withDefaults = (s) => ({ path: "/dns-query", ...s, port: s.port || defaultPorts[protocol] });
+  const { domains, types } = opts;
+  const withDefaults = (s, protocol) => ({ path: "/dns-query", ...s, port: s.port || defaultPorts[protocol] });
   const chains = opts.servers.length
-    ? opts.servers.map((s) => [withDefaults(s)])
-    : [defaultServers[protocol].map(withDefaults)];
+    ? opts.servers.map((s) => ({ protocol: s.protocol, servers: [withDefaults(s, s.protocol)] }))
+    : [{ protocol: opts.protocol, servers: defaultServers[opts.protocol].map((s) => withDefaults(s, opts.protocol)) }];
   const settings = { ...opts, timeout: opts.timeout || DEFAULT_TIMEOUT };
 
   const jobs = [];
   for (const domain of domains) {
     for (const type of types) {
-      for (const chain of chains) jobs.push(resolve(protocol, chain, domain, type, settings));
+      for (const chain of chains) jobs.push(resolve(chain.protocol, chain.servers, domain, type, settings));
     }
   }
   const results = await Promise.all(jobs);

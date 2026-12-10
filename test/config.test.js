@@ -25,22 +25,20 @@ test("the config file supplies defaults the command line can override", () => {
   const defaults = loadConfig([], {}, home);
 
   const o = parseArgs(["example.com"], defaults);
-  assert.deepEqual(o.servers, [{ host: "9.9.9.9", port: 0 }]);
-  assert.equal(o.protocol, "udp");
+  assert.deepEqual(o.servers, [{ host: "9.9.9.9", port: 0, protocol: "udp" }]);
   assert.deepEqual(o.types, ["A", "AAAA"]);
   assert.equal(o.timeout, 2000);
   assert.equal(o.short, true);
 
   const cli = parseArgs(["example.com", "MX", "@tls://1.1.1.1", "--timeout=1s"], defaults);
-  assert.deepEqual(cli.servers, [{ host: "1.1.1.1", port: 0 }]);
-  assert.equal(cli.protocol, "tls");
+  assert.deepEqual(cli.servers, [{ host: "1.1.1.1", port: 0, protocol: "tls" }]);
   assert.deepEqual(cli.types, ["MX"]);
   assert.equal(cli.timeout, 1000);
 });
 
 test("a --protocol flag beats the scheme of a configured nameserver", () => {
   const o = parseArgs(["example.com", "--protocol=tcp"], { nameserver: "udp://9.9.9.9" });
-  assert.equal(o.protocol, "tcp");
+  assert.equal(o.servers[0].protocol, "tcp");
 });
 
 test("environment variables beat the config file", () => {

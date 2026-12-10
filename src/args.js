@@ -181,8 +181,9 @@ const parseArgs = (argv, defaults = {}) => {
   const servers = [];
   // color stays undefined unless asked for, meaning "decide from the terminal".
   const opts = { version: false, json: false, short: false, trace: false, time: false, reverse: false, help: false, color: undefined };
-  // The last explicit protocol wins, whether it came from a resolver's
-  // scheme or from --protocol. A resolver without a scheme means TCP.
+  // Each resolver keeps the protocol of its own scheme. --protocol applies
+  // to resolvers given without one (TCP otherwise) and to the defaults
+  // (DoH otherwise).
   let protocol = null;
   let networkClass = "IN";
   let classSet = false;
@@ -197,8 +198,7 @@ const parseArgs = (argv, defaults = {}) => {
   };
   const addServer = (value) => {
     const parsed = parseServer(value.startsWith("@") ? value : `@${value}`);
-    servers.push(parsed.server);
-    if (parsed.protocol) protocol = parsed.protocol;
+    servers.push({ ...parsed.server, protocol: parsed.protocol });
   };
   const setFlag = (flag, value) => {
     switch (flag) {
@@ -272,9 +272,10 @@ const parseArgs = (argv, defaults = {}) => {
 
   try {
     if (!servers.length && defaults.nameserver) {
-      const chosen = protocol;
       [].concat(defaults.nameserver).forEach(addServer);
-      if (chosen) protocol = chosen;
+      // --protocol on the command line beats the scheme of a configured
+      // nameserver.
+      if (protocol) servers.forEach((s) => (s.protocol = protocol));
     }
     if (!protocol && defaults.protocol) setFlag("protocol", defaults.protocol);
     if (!types.length && defaults.type) [].concat(defaults.type).forEach((t) => setFlag("type", t));
@@ -302,8 +303,8 @@ const parseArgs = (argv, defaults = {}) => {
   return {
     domains,
     types: opts.reverse ? ["PTR"] : types.length ? types : defaultTypes,
-    protocol: protocol || (servers.length ? "tcp" : "https"),
-    servers,
+    protocol: protocol || "https",
+    servers: servers.map((s) => ({ ...s, protocol: s.protocol || protocol || "tcp" })),
     networkClass,
     json: opts.json,
     short: opts.short,

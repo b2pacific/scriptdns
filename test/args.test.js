@@ -14,7 +14,7 @@ test("arguments may come in any order", () => {
   const o = parseArgs(["MX", "github.com", "@9.9.9.9", "--json"]);
   assert.deepEqual(o.domains, ["github.com"]);
   assert.deepEqual(o.types, ["MX"]);
-  assert.deepEqual(o.servers, [{ host: "9.9.9.9", port: 0 }]);
+  assert.deepEqual(o.servers, [{ host: "9.9.9.9", port: 0, protocol: "tcp" }]);
   assert.equal(o.json, true);
   assert.deepEqual(parseArgs(["--time", "@udp://1.1.1.1", "aaaa", "example.com"]).types, ["AAAA"]);
 });
@@ -30,7 +30,7 @@ test("flags take values with = or as the next argument", () => {
   const o = parseArgs(["-q", "example.com", "-t", "MX,ns", "--type=TXT", "-n", "udp://9.9.9.9", "--class", "ch"]);
   assert.deepEqual(o.domains, ["example.com"]);
   assert.deepEqual(o.types, ["MX", "NS", "TXT"]);
-  assert.equal(o.protocol, "udp");
+  assert.equal(o.servers[0].protocol, "udp");
   assert.equal(o.networkClass, "CH");
   assert.throws(() => parseArgs(["example.com", "-t"]), /needs a value/);
   assert.throws(() => parseArgs(["example.com", "-t", "BOGUS"]), /Unknown record type/);
@@ -42,8 +42,7 @@ test("a positional class is recognised", () => {
 
 test("resolver given with a scheme", () => {
   const o = parseArgs(["github.com", "@tcp://9.9.9.9", "NS"]);
-  assert.deepEqual(o.servers, [{ host: "9.9.9.9", port: 0 }]);
-  assert.equal(o.protocol, "tcp");
+  assert.deepEqual(o.servers, [{ host: "9.9.9.9", port: 0, protocol: "tcp" }]);
 });
 
 test("help", () => {
@@ -79,7 +78,7 @@ test("reverse lookup is a PTR query that keeps the other options", () => {
     const o = parseArgs(argv);
     assert.deepEqual(o.domains, ["4.4.8.8.in-addr.arpa"]);
     assert.deepEqual(o.types, ["PTR"]);
-    assert.equal(o.protocol, "udp");
+    assert.equal(o.servers[0].protocol, "udp");
     assert.equal(o.json, true);
   }
 });
@@ -126,7 +125,7 @@ test("--class and -c set the class, case-insensitively", () => {
 test("--protocol and -ptl pick the transport", () => {
   assert.equal(parseArgs(["example.com", "--protocol=UDP"]).protocol, "udp");
   assert.equal(parseArgs(["example.com", "-ptl=tls"]).protocol, "tls");
-  assert.equal(parseArgs(["example.com", "@9.9.9.9", "--protocol=udp"]).protocol, "udp");
+  assert.equal(parseArgs(["example.com", "@9.9.9.9", "--protocol=udp"]).servers[0].protocol, "udp");
   assert.equal(parseArgs(["example.com"]).protocol, "https");
   assert.throws(() => parseArgs(["example.com", "--protocol=quic"]), /Invalid protocol/);
 });
@@ -160,4 +159,11 @@ test("EDNS flags and options", () => {
 test("--version", () => {
   assert.deepEqual(parseArgs(["-v"]), { version: true });
   assert.deepEqual(parseArgs(["example.com", "--version"]), { version: true });
+});
+
+test("each resolver keeps the protocol of its own scheme", () => {
+  const o = parseArgs(["example.com", "@https://dns.google", "@udp://1.1.1.1", "@9.9.9.9", "--protocol=tls"]);
+  assert.deepEqual(o.servers.map((s) => s.protocol), ["https", "udp", "tls"]);
+  assert.equal(o.protocol, "tls");
+  assert.deepEqual(parseArgs(["example.com", "@udp://1.1.1.1"]).protocol, "https");
 });
