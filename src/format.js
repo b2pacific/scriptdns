@@ -83,7 +83,8 @@ const toRows = (packet, { server, elapsed, showTime }) => {
       address: renderData(rr.type, rr.data),
       server,
     };
-    if (showTime) row.time = formatTime(elapsed);
+    // A number of milliseconds; the table view adds the unit.
+    if (showTime) row.time = Math.round(elapsed * 10) / 10;
     return row;
   });
 };

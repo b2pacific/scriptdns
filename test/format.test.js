@@ -40,6 +40,6 @@ test("rows cover answers and authorities, each with the full query time", () => 
   );
   const rows = toRows(packet, { server: "1.1.1.1:53", elapsed: 42.4, showTime: true });
   assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map((r) => r.time), ["42ms", "42ms", "42ms"]);
+  assert.deepEqual(rows.map((r) => r.time), [42.4, 42.4, 42.4]);
   assert.equal(rows[2]["response type"], "NS");
 });
