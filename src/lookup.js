@@ -40,9 +40,15 @@ const encodeQuery = (name, type, cls) =>
 
 const queryOne = async (protocol, server, name, type, cls, timeout) => {
   const started = process.hrtime.bigint();
-  const raw = await send[protocol](encodeQuery(name, type, cls), { ...server, timeout });
+  const query = encodeQuery(name, type, cls);
+  let packet = dnsPacket.decode(await send[protocol](query, { ...server, timeout }));
+  // A truncated UDP answer is incomplete: ask the same server over TCP
+  // (RFC 7766 section 5).
+  if (protocol === "udp" && packet.flags & dnsPacket.TRUNCATED_RESPONSE) {
+    packet = dnsPacket.decode(await send.tcp(query, { ...server, timeout }));
+  }
   const elapsed = Number(process.hrtime.bigint() - started) / 1e6;
-  return { packet: dnsPacket.decode(raw), elapsed };
+  return { packet, elapsed };
 };
 
 // opts: { domain, types, protocol, server: {host, port, path} | null,
@@ -82,4 +88,4 @@ const lookup = async (opts) => {
   return !failed;
 };
 
-module.exports = { lookup, encodeQuery, defaultServers };
+module.exports = { lookup, queryOne, encodeQuery, defaultServers };

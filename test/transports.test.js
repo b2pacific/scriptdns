@@ -87,3 +87,27 @@ test("tcp reports a connection closed mid-response", async () => {
   );
   server.close();
 });
+
+test("a truncated UDP answer is retried over TCP on the same port", async () => {
+  const { queryOne } = require("../src/lookup");
+  const tcpServer = await listenTcp((socket, query) => {
+    const answer = answerFor(query);
+    socket.end(Buffer.concat([Buffer.from([answer.length >> 8, answer.length & 0xff]), answer]));
+  });
+  const { port } = tcpServer.address();
+  const udpServer = dgram.createSocket("udp4");
+  await new Promise((r) => udpServer.bind(port, "127.0.0.1", r));
+  udpServer.on("message", (msg, rinfo) => {
+    const truncated = dnsPacket.encode({
+      type: "response",
+      id: dnsPacket.decode(msg).id,
+      flags: dnsPacket.TRUNCATED_RESPONSE,
+      questions: dnsPacket.decode(msg).questions,
+    });
+    udpServer.send(truncated, rinfo.port, rinfo.address);
+  });
+  const { packet } = await queryOne("udp", { host: "127.0.0.1", port }, "example.com", "A", "IN", 2000);
+  assert.equal(packet.answers[0].data, "192.0.2.1");
+  udpServer.close();
+  tcpServer.close();
+});
