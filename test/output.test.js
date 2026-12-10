@@ -45,3 +45,10 @@ test("--json prints [] when there is no answer", () => {
   print([], { json: true }, { write: (s) => (out += s) });
   assert.equal(out, "[]\n");
 });
+
+test("--short prints only answer data, one per line", () => {
+  let out = "";
+  const authority = { ...rows[0], type: "SOA", address: "ns. host. 1 2 3 4 5", section: "authority" };
+  print([...rows, authority], { short: true }, { write: (s) => (out += s) });
+  assert.equal(out, "192.0.2.1\n10 mx.example.com\n");
+});

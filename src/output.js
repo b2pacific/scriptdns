@@ -68,6 +68,10 @@ const renderTable = (rows, { colour, time }) => {
 const print = (rows, opts, stream = process.stdout) => {
   if (opts.json) {
     stream.write(JSON.stringify(rows, null, 2) + "\n");
+  } else if (opts.short) {
+    // Just the answers, one per line, for use in scripts: $(scriptdns -s host)
+    const answers = rows.filter((r) => r.section === "answer");
+    if (answers.length) stream.write(answers.map((r) => r.address).join("\n") + "\n");
   } else if (rows.length) {
     stream.write(renderTable(rows, { colour: useColour(opts.color, stream), time: opts.time }) + "\n");
   }
