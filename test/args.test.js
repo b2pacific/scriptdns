@@ -130,3 +130,7 @@ test("--protocol and -ptl pick the transport", () => {
   assert.equal(parseArgs(["example.com"]).protocol, "https");
   assert.throws(() => parseArgs(["example.com", "--protocol=quic"]), /Invalid protocol/);
 });
+
+test("A is queried when no type is given", () => {
+  assert.deepEqual(parseArgs(["example.com"]).types, ["A"]);
+});

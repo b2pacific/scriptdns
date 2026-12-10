@@ -6,7 +6,8 @@
 const net = require("net");
 const url = require("url");
 
-const allTypes = ["AAAA", "A", "MX", "NS", "CNAME", "TXT", "SOA", "DNAME"];
+// Queried when no type is given, as in dig and doggo.
+const defaultTypes = ["A"];
 
 // Every record type dns-packet can encode in a question. Meta types that
 // need a different protocol flow (OPT, TSIG, TKEY, AXFR, IXFR) are left out.
@@ -209,7 +210,7 @@ const parseArgs = (argv) => {
 
   return {
     domains,
-    types: opts.reverse ? ["PTR"] : types.length ? types : allTypes,
+    types: opts.reverse ? ["PTR"] : types.length ? types : defaultTypes,
     protocol: protocol || (servers.length ? "tcp" : "https"),
     servers,
     networkClass,
@@ -218,4 +219,4 @@ const parseArgs = (argv) => {
   };
 };
 
-module.exports = { parseArgs, ArgError, allTypes, queryTypes, normalizeDomain, parseServer, ptrName };
+module.exports = { parseArgs, ArgError, defaultTypes, queryTypes, normalizeDomain, parseServer, ptrName };
