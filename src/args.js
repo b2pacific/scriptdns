@@ -101,6 +101,7 @@ const valueFlags = {
   "-c": "class", "--class": "class",
   "-p": "protocol", "-ptl": "protocol", "--protocol": "protocol",
   "--timeout": "timeout",
+  "--config": "config",
 };
 
 // Reads a duration such as 500ms, 2s or 2 (seconds) into milliseconds.
@@ -132,7 +133,11 @@ const positionalClasses = ["IN", "CH", "HS"];
 // A bare word is a record type if it names one, a class if it is IN, CH
 // or HS, and a domain otherwise. Several domains, types and resolvers can
 // be given; every combination is queried.
-const parseArgs = (argv) => {
+//
+// `defaults` holds settings from the config file and environment (see
+// src/config.js); each one applies only when the command line leaves that
+// setting unset.
+const parseArgs = (argv, defaults = {}) => {
   const names = [];
   const types = [];
   const servers = [];
@@ -142,6 +147,7 @@ const parseArgs = (argv) => {
   // scheme or from --protocol. A resolver without a scheme means TCP.
   let protocol = null;
   let networkClass = "IN";
+  let classSet = false;
   let timeout;
 
   const addType = (value) => {
@@ -163,9 +169,12 @@ const parseArgs = (argv) => {
       case "timeout":
         timeout = parseDuration(value);
         return;
+      case "config":
+        return; // read by src/config.js before parsing
       case "nameserver":
         return addServer(value);
       case "class":
+        classSet = true;
         networkClass = value.toUpperCase();
         if (!classes.includes(networkClass)) {
           throw new ArgError(`Invalid class: ${networkClass} (use ${classes.join(", ")})`);
@@ -206,6 +215,7 @@ const parseArgs = (argv) => {
     } else if (queryTypes.includes(arg.toUpperCase())) {
       addType(arg);
     } else if (positionalClasses.includes(arg.toUpperCase())) {
+      classSet = true;
       networkClass = arg.toUpperCase();
     } else {
       names.push(arg);
@@ -213,6 +223,23 @@ const parseArgs = (argv) => {
   }
 
   if (opts.help || names.length === 0) return { help: true };
+
+  try {
+    if (!servers.length && defaults.nameserver) {
+      const chosen = protocol;
+      [].concat(defaults.nameserver).forEach(addServer);
+      if (chosen) protocol = chosen;
+    }
+    if (!protocol && defaults.protocol) setFlag("protocol", defaults.protocol);
+    if (!types.length && defaults.type) [].concat(defaults.type).forEach((t) => setFlag("type", t));
+    if (!classSet && defaults.class) setFlag("class", defaults.class);
+    if (timeout === undefined && defaults.timeout !== undefined) setFlag("timeout", defaults.timeout);
+  } catch (err) {
+    if (err instanceof ArgError && defaults.source) err.message += ` (from ${defaults.source})`;
+    throw err;
+  }
+  for (const key of ["json", "short", "time"]) opts[key] = opts[key] || defaults[key] === true;
+  if (opts.color === undefined && typeof defaults.color === "boolean") opts.color = defaults.color;
 
   // A reverse lookup is a PTR query for the address's in-addr.arpa or
   // ip6.arpa name, sent like any other query.

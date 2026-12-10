@@ -4,10 +4,12 @@ const help = require("../help");
 
 const { parseArgs, ArgError } = require("../src/args");
 const { lookup } = require("../src/lookup");
+const { loadConfig } = require("../src/config");
 
 let opts;
 try {
-  opts = parseArgs(process.argv.slice(2));
+  const argv = process.argv.slice(2);
+  opts = parseArgs(argv, loadConfig(argv));
 } catch (err) {
   if (!(err instanceof ArgError)) throw err;
   console.error(`scriptdns: ${err.message}`);
