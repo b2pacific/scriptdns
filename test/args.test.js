@@ -16,8 +16,21 @@ test("resolver given with a scheme", () => {
   assert.equal(o.protocol, "tcp");
 });
 
-test("reverse lookup of an IP", () => {
-  assert.deepEqual(parseArgs(["8.8.8.8", "-r"]), { reverse: true, domain: "8.8.8.8" });
+test("reverse lookup is a PTR query that keeps the other options", () => {
+  const o = parseArgs(["8.8.4.4", "-r", "@udp://9.9.9.9", "--json"]);
+  assert.equal(o.domain, "4.4.8.8.in-addr.arpa");
+  assert.deepEqual(o.types, ["PTR"]);
+  assert.equal(o.protocol, "udp");
+  assert.equal(o.queries["--json"], 1);
+});
+
+test("PTR names for IPv6", () => {
+  const { ptrName } = require("../src/args");
+  assert.equal(
+    ptrName("2001:db8::567:89ab"),
+    "b.a.9.8.7.6.5.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.8.b.d.0.1.0.0.2.ip6.arpa"
+  );
+  assert.equal(ptrName("::ffff:192.0.2.1"), "1.0.2.0.0.0.0.c.f.f.f.f.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.0.ip6.arpa");
 });
 
 test("unknown parameters are rejected", () => {

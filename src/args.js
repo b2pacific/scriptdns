@@ -48,6 +48,24 @@ const normalizeDomain = (name) => {
 // Returns { protocol, server: { host, port, path } }. protocol is null when
 // no scheme is given; port is 0 when not given so the transport's default
 // applies; path is only set for DoH.
+// Builds the PTR name for an IP: 8.8.4.4 -> 4.4.8.8.in-addr.arpa, and the
+// 32 reversed nibbles under ip6.arpa for IPv6.
+const ptrName = (ip) => {
+  if (net.isIPv4(ip)) return `${ip.split(".").reverse().join(".")}.in-addr.arpa`;
+  let addr = ip.replace(/%.*$/, "");
+  const v4 = addr.match(/(\d+\.\d+\.\d+\.\d+)$/);
+  if (v4) {
+    const [a, b, c, d] = v4[1].split(".").map(Number);
+    addr = addr.replace(v4[1], `${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`);
+  }
+  const [head, tail = ""] = addr.split("::");
+  const h = head ? head.split(":") : [];
+  const t = tail ? tail.split(":") : [];
+  const groups = addr.includes("::") ? [...h, ...Array(8 - h.length - t.length).fill("0"), ...t] : h;
+  const nibbles = groups.map((g) => g.padStart(4, "0")).join("");
+  return `${nibbles.split("").reverse().join(".")}.ip6.arpa`;
+};
+
 const parseServer = (arg) => {
   let spec = arg.slice(1);
   let scheme = null;
@@ -79,13 +97,17 @@ const parseArgs = (argv) => {
 
   if (!hostName || hostName === "help") return { help: true };
 
-  if (argv[1] === "--reverse" || argv[1] === "-r") {
+  // A reverse lookup is a PTR query for the address's in-addr.arpa or
+  // ip6.arpa name, sent like any other query.
+  const reverse = argv.includes("-r") || argv.includes("--reverse");
+  let domain;
+  if (reverse) {
     if (!net.isIP(hostName)) throw new ArgError(`${hostName} is not an IP address`);
-    return { reverse: true, domain: hostName };
+    domain = ptrName(hostName);
+  } else {
+    domain = normalizeDomain(hostName);
+    if (!domain) throw new ArgError(`Invalid domain name: ${hostName}`);
   }
-
-  const domain = normalizeDomain(hostName || "");
-  if (!domain) throw new ArgError(`Invalid domain name: ${hostName}`);
 
   const queries = {
     "--time": 0,
@@ -107,6 +129,8 @@ const parseArgs = (argv) => {
       const parsed = parseServer(arg);
       server = parsed.server;
       if (parsed.protocol) protocol = parsed.protocol;
+    } else if (arg === "-r" || arg === "--reverse") {
+      // handled above
     } else if (arg in queries) {
       queries[arg] = 1;
     } else if (/^(-ptl|--protocol)=/.test(arg)) {
@@ -127,7 +151,8 @@ const parseArgs = (argv) => {
     }
   }
 
-  if (types.length == 0) types = allTypes;
+  if (reverse) types = ["PTR"];
+  else if (types.length == 0) types = allTypes;
 
   return {
     domain,
@@ -139,4 +164,4 @@ const parseArgs = (argv) => {
   };
 };
 
-module.exports = { parseArgs, ArgError, allTypes, queryTypes, normalizeDomain, parseServer };
+module.exports = { parseArgs, ArgError, allTypes, queryTypes, normalizeDomain, parseServer, ptrName };

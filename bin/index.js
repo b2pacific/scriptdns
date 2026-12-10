@@ -1,7 +1,6 @@
 #!/usr/bin/env node
 
 const help = require("../help");
-const reverseMainFun = require("../reverse");
 
 const { parseArgs, ArgError } = require("../src/args");
 const { lookup } = require("../src/lookup");
@@ -21,10 +20,6 @@ if (opts.help) {
   process.exit(0);
 }
 
-if (opts.reverse) {
-  reverseMainFun(opts.domain);
-} else {
-  lookup(opts).then((ok) => {
-    if (!ok) process.exitCode = 1;
-  });
-}
+lookup(opts).then((ok) => {
+  if (!ok) process.exitCode = 1;
+});
