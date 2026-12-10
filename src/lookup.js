@@ -6,7 +6,7 @@
 const dnsPacket = require("dns-packet");
 const crypto = require("crypto");
 const transports = require("./transports");
-const mainFun = require("../message_format");
+const { toRows } = require("./format");
 
 const DEFAULT_TIMEOUT = 5000;
 
@@ -69,7 +69,10 @@ const lookup = async (opts) => {
       for (const server of servers) {
         try {
           const { packet, elapsed } = await queryOne(protocol, server, domain, type, networkClass, timeout);
-          return mainFun(packet, queries, serverLabel(protocol, server), elapsed);
+          if (packet.rcode !== "NOERROR") {
+            console.error(`scriptdns: ${type} ${domain}: ${packet.rcode} from ${serverLabel(protocol, server)}`);
+          }
+          return toRows(packet, { server: serverLabel(protocol, server), elapsed, showTime: queries["--time"] });
         } catch (err) {
           errors.push(`${serverLabel(protocol, server)}: ${err.message}`);
         }

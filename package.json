@@ -29,7 +29,6 @@
     "files": [
         "index.js",
         "help.js",
-        "message_format.js",
         "reverse.js",
         "src/"
     ]

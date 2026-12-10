@@ -1,0 +1,45 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const dnsPacket = require("dns-packet");
+const { toRows, renderData, base32hex } = require("../src/format");
+
+test("records are rendered in zone-file form", () => {
+  assert.equal(renderData("MX", { preference: 10, exchange: "mx.example.com" }), "10 mx.example.com");
+  assert.equal(
+    renderData("SOA", { mname: "ns1.example.com", rname: "hostmaster.example.com", serial: 1, refresh: 2, retry: 3, expire: 4, minimum: 5 }),
+    "ns1.example.com hostmaster.example.com 1 2 3 4 5"
+  );
+  assert.equal(renderData("TXT", [Buffer.from("v=spf1 -all"), Buffer.from('say "hi"')]), '"v=spf1 -all" "say \\"hi\\""');
+  assert.equal(renderData("SRV", { priority: 0, weight: 5, port: 5060, target: "sip.example.com" }), "0 5 5060 sip.example.com");
+  assert.equal(renderData("CAA", { flags: 0, tag: "issue", value: "letsencrypt.org" }), '0 issue "letsencrypt.org"');
+  assert.equal(renderData("DS", { keyTag: 2371, algorithm: 13, digestType: 2, digest: Buffer.from([0xab, 0x01]) }), "2371 13 2 AB01");
+});
+
+test("unknown record data is shown, not replaced with a placeholder", () => {
+  assert.equal(renderData("TYPE65280", Buffer.from([1, 2])), "\\# 2 0102");
+});
+
+test("base32hex matches RFC 4648 test vectors", () => {
+  assert.equal(base32hex(Buffer.from("foobar")), "CPNMUOJ1E8");
+  assert.equal(base32hex(Buffer.from("f")), "CO");
+});
+
+test("rows cover answers and authorities, each with the full query time", () => {
+  const packet = dnsPacket.decode(
+    dnsPacket.encode({
+      type: "response",
+      questions: [{ type: "A", name: "example.com" }],
+      answers: [
+        { type: "A", name: "example.com", ttl: 60, data: "192.0.2.1" },
+        { type: "A", name: "example.com", ttl: 60, data: "192.0.2.2" },
+      ],
+      authorities: [{ type: "NS", name: "example.com", ttl: 300, data: "ns1.example.com" }],
+    })
+  );
+  const rows = toRows(packet, { server: "1.1.1.1:53", elapsed: 42.4, showTime: true });
+  assert.equal(rows.length, 3);
+  assert.deepEqual(rows.map((r) => r.time), ["42ms", "42ms", "42ms"]);
+  assert.equal(rows[2]["response type"], "NS");
+});
