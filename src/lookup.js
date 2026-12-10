@@ -51,44 +51,51 @@ const queryOne = async (protocol, server, name, type, cls, timeout) => {
   return { packet, elapsed };
 };
 
-// opts: { domain, types, protocol, server: {host, port, path} | null,
-//         networkClass, queries }
-const lookup = async (opts) => {
-  const { domain, types, protocol, networkClass, queries } = opts;
-  const timeout = opts.timeout || DEFAULT_TIMEOUT;
-  const servers = (opts.server ? [opts.server] : defaultServers[protocol]).map((s) => ({
-    path: "/dns-query",
-    ...s,
-    port: s.port || defaultPorts[protocol],
-  }));
-
-  let failed = false;
-  const results = await Promise.all(
-    types.map(async (type) => {
-      const errors = [];
-      for (const server of servers) {
-        try {
-          const { packet, elapsed } = await queryOne(protocol, server, domain, type, networkClass, timeout);
-          if (packet.rcode !== "NOERROR") {
-            console.error(`scriptdns: ${type} ${domain}: ${packet.rcode} from ${serverLabel(protocol, server)}`);
-          }
-          return toRows(packet, { server: serverLabel(protocol, server), elapsed, showTime: queries["--time"] });
-        } catch (err) {
-          errors.push(`${serverLabel(protocol, server)}: ${err.message}`);
-        }
+// Tries each resolver in `chain` in turn until one answers.
+const resolve = async (protocol, chain, domain, type, opts) => {
+  const errors = [];
+  for (const server of chain) {
+    const label = serverLabel(protocol, server);
+    try {
+      const { packet, elapsed } = await queryOne(protocol, server, domain, type, opts.networkClass, opts.timeout);
+      if (packet.rcode !== "NOERROR") {
+        console.error(`scriptdns: ${type} ${domain}: ${packet.rcode} from ${label}`);
       }
-      failed = true;
-      console.error(`scriptdns: ${type} query for ${domain} failed\n  ${errors.join("\n  ")}`);
-      return [];
-    })
-  );
+      return toRows(packet, { server: label, elapsed, showTime: opts.time });
+    } catch (err) {
+      errors.push(`${label}: ${err.message}`);
+    }
+  }
+  console.error(`scriptdns: ${type} query for ${domain} failed\n  ${errors.join("\n  ")}`);
+  return null;
+};
 
-  const rows = results.flat();
+// opts: { domains, types, protocol, servers: [{host, port, path}],
+//         networkClass, json, time, timeout }
+// Every domain is queried for every type. Resolvers given on the command
+// line are each queried; the default resolvers are a fallback chain.
+const lookup = async (opts) => {
+  const { domains, types, protocol } = opts;
+  const withDefaults = (s) => ({ path: "/dns-query", ...s, port: s.port || defaultPorts[protocol] });
+  const chains = opts.servers.length
+    ? opts.servers.map((s) => [withDefaults(s)])
+    : [defaultServers[protocol].map(withDefaults)];
+  const settings = { ...opts, timeout: opts.timeout || DEFAULT_TIMEOUT };
+
+  const jobs = [];
+  for (const domain of domains) {
+    for (const type of types) {
+      for (const chain of chains) jobs.push(resolve(protocol, chain, domain, type, settings));
+    }
+  }
+  const results = await Promise.all(jobs);
+
+  const rows = results.filter(Boolean).flat();
   if (rows.length) {
-    if (queries["--json"]) console.log(JSON.stringify(rows, null, 2));
+    if (opts.json) console.log(JSON.stringify(rows, null, 2));
     else console.table(rows.map((r) => ("time" in r ? { ...r, time: formatTime(r.time) } : r)));
   }
-  return !failed;
+  return !results.includes(null);
 };
 
 module.exports = { lookup, queryOne, encodeQuery, defaultServers };

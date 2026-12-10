@@ -92,75 +92,129 @@ const parseServer = (arg) => {
   return { protocol, server };
 };
 
+// Flags that take a value, as --flag=value or --flag value.
+const valueFlags = {
+  "-t": "type", "--type": "type",
+  "-q": "query", "--query": "query",
+  "-n": "nameserver", "--nameserver": "nameserver",
+  "-c": "class", "--class": "class",
+  "-p": "protocol", "-ptl": "protocol", "--protocol": "protocol",
+};
+
+// Flags that are on or off.
+const boolFlags = {
+  "-r": "reverse", "-x": "reverse", "--reverse": "reverse",
+  "-J": "json", "--json": "json",
+  "--time": "time",
+  "--wireformat": "wireformat",
+  "-h": "help", "--help": "help",
+};
+
+// Positional class names. ANY and CS are only accepted with --class, so
+// they are not mistaken for the ANY record type or a domain.
+const positionalClasses = ["IN", "CH", "HS"];
+
+// Arguments may come in any order, like dig and doggo:
+//   scriptdns MX github.com @9.9.9.9
+// A bare word is a record type if it names one, a class if it is IN, CH
+// or HS, and a domain otherwise. Several domains, types and resolvers can
+// be given; every combination is queried.
 const parseArgs = (argv) => {
-  const hostName = argv[0];
-
-  if (!hostName || hostName === "help") return { help: true };
-
-  // A reverse lookup is a PTR query for the address's in-addr.arpa or
-  // ip6.arpa name, sent like any other query.
-  const reverse = argv.includes("-r") || argv.includes("--reverse");
-  let domain;
-  if (reverse) {
-    if (!net.isIP(hostName)) throw new ArgError(`${hostName} is not an IP address`);
-    domain = ptrName(hostName);
-  } else {
-    domain = normalizeDomain(hostName);
-    if (!domain) throw new ArgError(`Invalid domain name: ${hostName}`);
-  }
-
-  const queries = {
-    "--time": 0,
-    "--json": 0,
-  };
-  let types = [];
+  const names = [];
+  const types = [];
+  const servers = [];
+  const opts = { json: false, time: false, reverse: false, help: false };
   // The last explicit protocol wins, whether it came from a resolver's
   // scheme or from --protocol. A resolver without a scheme means TCP.
-  let protocol = null,
-    server = null,
-    network_class = "IN";
+  let protocol = null;
+  let networkClass = "IN";
 
-  for (let i = 1; i < argv.length; ++i) {
+  const addType = (value) => {
+    const type = value.toUpperCase();
+    if (!queryTypes.includes(type)) throw new ArgError(`Unknown record type: ${value}`);
+    if (!types.includes(type)) types.push(type);
+  };
+  const addServer = (value) => {
+    const parsed = parseServer(value.startsWith("@") ? value : `@${value}`);
+    servers.push(parsed.server);
+    if (parsed.protocol) protocol = parsed.protocol;
+  };
+  const setFlag = (flag, value) => {
+    switch (flag) {
+      case "type":
+        return value.split(",").forEach(addType);
+      case "query":
+        return names.push(value);
+      case "nameserver":
+        return addServer(value);
+      case "class":
+        networkClass = value.toUpperCase();
+        if (!classes.includes(networkClass)) {
+          throw new ArgError(`Invalid class: ${networkClass} (use ${classes.join(", ")})`);
+        }
+        return;
+      case "protocol": {
+        const name = value.toLowerCase();
+        if (!(name in serverType)) {
+          throw new ArgError(`Invalid protocol: ${name} (use ${Object.keys(serverType).join(", ")})`);
+        }
+        protocol = serverType[name];
+        return;
+      }
+    }
+  };
+
+  for (let i = 0; i < argv.length; ++i) {
     const arg = argv[i];
-    if (queryTypes.includes(arg.toUpperCase())) {
-      const type = arg.toUpperCase();
-      if (!types.includes(type)) types.push(type);
-    } else if (arg[0] === "@") {
-      const parsed = parseServer(arg);
-      server = parsed.server;
-      if (parsed.protocol) protocol = parsed.protocol;
-    } else if (arg === "-r" || arg === "--reverse") {
-      // handled above
-    } else if (arg in queries) {
-      queries[arg] = 1;
-    } else if (/^(-ptl|--protocol)=/.test(arg)) {
-      const name = arg.slice(arg.indexOf("=") + 1).toLowerCase();
-      if (!(name in serverType)) {
-        throw new ArgError(`Invalid protocol: ${name} (use ${Object.keys(serverType).join(", ")})`);
-      }
-      protocol = serverType[name];
-    } else if (/^(-c|--class)=/.test(arg)) {
-      network_class = arg.slice(arg.indexOf("=") + 1).toUpperCase();
-      if (!classes.includes(network_class)) {
-        throw new ArgError(`Invalid class: ${network_class} (use ${classes.join(", ")})`);
-      }
-    } else if (arg === "--wireformat") {
-      protocol = "https";
-    } else {
+    const eq = arg.indexOf("=");
+    const flagName = arg.startsWith("-") && eq !== -1 ? arg.slice(0, eq) : arg;
+
+    if (valueFlags[flagName]) {
+      let value;
+      if (eq !== -1 && flagName !== arg) value = arg.slice(eq + 1);
+      else if (i + 1 < argv.length) value = argv[++i];
+      else throw new ArgError(`${arg} needs a value`);
+      setFlag(valueFlags[flagName], value);
+    } else if (boolFlags[arg]) {
+      if (boolFlags[arg] === "wireformat") protocol = "https";
+      else opts[boolFlags[arg]] = true;
+    } else if (arg.startsWith("@")) {
+      addServer(arg);
+    } else if (arg.startsWith("-") && arg !== "-") {
       throw new ArgError(`Unknown parameter: ${arg}`);
+    } else if (arg === "help") {
+      opts.help = true;
+    } else if (queryTypes.includes(arg.toUpperCase())) {
+      addType(arg);
+    } else if (positionalClasses.includes(arg.toUpperCase())) {
+      networkClass = arg.toUpperCase();
+    } else {
+      names.push(arg);
     }
   }
 
-  if (reverse) types = ["PTR"];
-  else if (types.length == 0) types = allTypes;
+  if (opts.help || names.length === 0) return { help: true };
+
+  // A reverse lookup is a PTR query for the address's in-addr.arpa or
+  // ip6.arpa name, sent like any other query.
+  const domains = names.map((name) => {
+    if (opts.reverse) {
+      if (!net.isIP(name)) throw new ArgError(`${name} is not an IP address`);
+      return ptrName(name);
+    }
+    const domain = normalizeDomain(name);
+    if (!domain) throw new ArgError(`Invalid domain name: ${name}`);
+    return domain;
+  });
 
   return {
-    domain,
-    types,
-    protocol: protocol || (server ? "tcp" : "https"),
-    server,
-    networkClass: network_class,
-    queries,
+    domains,
+    types: opts.reverse ? ["PTR"] : types.length ? types : allTypes,
+    protocol: protocol || (servers.length ? "tcp" : "https"),
+    servers,
+    networkClass,
+    json: opts.json,
+    time: opts.time,
   };
 };
 
