@@ -66,3 +66,8 @@ test("bad resolvers are rejected", () => {
   assert.throws(() => parseServer("@udp://1.1.1.1:abc"), /port/);
   assert.throws(() => parseServer("@udp://1.1.1.1:70000"), ArgError);
 });
+
+test("record types are case-insensitive, de-duplicated and not limited to eight", () => {
+  assert.deepEqual(parseArgs(["example.com", "mx", "Txt", "MX"]).types, ["MX", "TXT"]);
+  assert.deepEqual(parseArgs(["_sip._tcp.example.com", "SRV", "caa", "ptr", "ds"]).types, ["SRV", "CAA", "PTR", "DS"]);
+});

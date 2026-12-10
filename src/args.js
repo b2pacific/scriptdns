@@ -8,6 +8,16 @@ const url = require("url");
 
 const allTypes = ["AAAA", "A", "MX", "NS", "CNAME", "TXT", "SOA", "DNAME"];
 
+// Every record type dns-packet can encode in a question. Meta types that
+// need a different protocol flow (OPT, TSIG, TKEY, AXFR, IXFR) are left out.
+const queryTypes = [
+  "A", "AAAA", "AFSDB", "ANY", "APL", "CAA", "CDNSKEY", "CDS", "CERT",
+  "CNAME", "DHCID", "DLV", "DNAME", "DNSKEY", "DS", "HINFO", "HIP",
+  "IPSECKEY", "KEY", "KX", "LOC", "MX", "NAPTR", "NS", "NSEC", "NSEC3",
+  "NSEC3PARAM", "NULL", "PTR", "RP", "RRSIG", "SIG", "SOA", "SPF", "SRV",
+  "SSHFP", "TA", "TLSA", "TXT",
+];
+
 const serverType = {
   tls: 0,
   https: 1,
@@ -87,8 +97,9 @@ const parseArgs = (argv) => {
 
   for (let i = 1; i < argv.length; ++i) {
     const arg = argv[i];
-    if (allTypes.includes(arg)) {
-      types.push(arg);
+    if (queryTypes.includes(arg.toUpperCase())) {
+      const type = arg.toUpperCase();
+      if (!types.includes(type)) types.push(type);
     } else if (arg[0] === "@") {
       ({ dnsOver, serverName, port } = parseServer(arg));
     } else if (arg in queries) {
@@ -124,4 +135,4 @@ const parseArgs = (argv) => {
   };
 };
 
-module.exports = { parseArgs, ArgError, allTypes, normalizeDomain, parseServer };
+module.exports = { parseArgs, ArgError, allTypes, queryTypes, normalizeDomain, parseServer };
