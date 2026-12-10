@@ -28,12 +28,7 @@
     },
     "files": [
         "index.js",
-        "doh.js",
-        "dotls.js",
-        "doudp.js",
-        "dtcp.js",
         "help.js",
-        "doh_wireformat.js",
         "message_format.js",
         "reverse.js",
         "src/"

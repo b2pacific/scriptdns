@@ -12,8 +12,8 @@ test("domain with record types", () => {
 
 test("resolver given with a scheme", () => {
   const o = parseArgs(["github.com", "@tcp://9.9.9.9", "NS"]);
-  assert.equal(o.serverName, "9.9.9.9");
-  assert.equal(o.dnsOver, 2);
+  assert.deepEqual(o.server, { host: "9.9.9.9", port: 0 });
+  assert.equal(o.protocol, "tcp");
 });
 
 test("reverse lookup of an IP", () => {
@@ -46,18 +46,18 @@ test("reverse needs an IP address", () => {
 
 test("resolver ports are parsed", () => {
   const { parseServer } = require("../src/args");
-  assert.deepEqual(parseServer("@udp://1.1.1.1:5353"), { dnsOver: 3, serverName: "1.1.1.1", port: 5353 });
-  assert.deepEqual(parseServer("@udp://1.1.1.1"), { dnsOver: 3, serverName: "1.1.1.1", port: 0 });
-  assert.deepEqual(parseServer("@tcp://9.9.9.9:80"), { dnsOver: 2, serverName: "9.9.9.9", port: 80 });
-  assert.deepEqual(parseServer("@tcp://[2606:4700:4700::1111]:53"), { dnsOver: 2, serverName: "2606:4700:4700::1111", port: 53 });
-  assert.deepEqual(parseServer("@udp://[::1]"), { dnsOver: 3, serverName: "::1", port: 0 });
-  assert.deepEqual(parseServer("@9.9.9.9"), { dnsOver: 2, serverName: "9.9.9.9", port: 0 });
+  assert.deepEqual(parseServer("@udp://1.1.1.1:5353"), { protocol: "udp", server: { host: "1.1.1.1", port: 5353 } });
+  assert.deepEqual(parseServer("@udp://1.1.1.1"), { protocol: "udp", server: { host: "1.1.1.1", port: 0 } });
+  assert.deepEqual(parseServer("@tcp://9.9.9.9:80"), { protocol: "tcp", server: { host: "9.9.9.9", port: 80 } });
+  assert.deepEqual(parseServer("@tcp://[2606:4700:4700::1111]:53"), { protocol: "tcp", server: { host: "2606:4700:4700::1111", port: 53 } });
+  assert.deepEqual(parseServer("@udp://[::1]"), { protocol: "udp", server: { host: "::1", port: 0 } });
+  assert.deepEqual(parseServer("@9.9.9.9"), { protocol: null, server: { host: "9.9.9.9", port: 0 } });
 });
 
 test("DoH resolvers keep their path and default to /dns-query", () => {
   const { parseServer } = require("../src/args");
-  assert.deepEqual(parseServer("@https://dns.quad9.net:8443/dns-query"), { dnsOver: 1, serverName: "dns.quad9.net/dns-query", port: 8443 });
-  assert.equal(parseServer("@https://cloudflare-dns.com").serverName, "cloudflare-dns.com/dns-query");
+  assert.deepEqual(parseServer("@https://dns.quad9.net:8443/dns-query").server, { host: "dns.quad9.net", port: 8443, path: "/dns-query" });
+  assert.equal(parseServer("@https://cloudflare-dns.com").server.path, "/dns-query");
 });
 
 test("bad resolvers are rejected", () => {
@@ -79,7 +79,9 @@ test("--class and -c set the class, case-insensitively", () => {
 });
 
 test("--protocol and -ptl pick the transport", () => {
-  assert.equal(parseArgs(["example.com", "--protocol=UDP"]).dnsOver, 3);
-  assert.equal(parseArgs(["example.com", "-ptl=tls"]).dnsOver, 0);
+  assert.equal(parseArgs(["example.com", "--protocol=UDP"]).protocol, "udp");
+  assert.equal(parseArgs(["example.com", "-ptl=tls"]).protocol, "tls");
+  assert.equal(parseArgs(["example.com", "@9.9.9.9", "--protocol=udp"]).protocol, "udp");
+  assert.equal(parseArgs(["example.com"]).protocol, "https");
   assert.throws(() => parseArgs(["example.com", "--protocol=quic"]), /Invalid protocol/);
 });

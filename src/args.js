@@ -18,12 +18,14 @@ const queryTypes = [
   "SSHFP", "TA", "TLSA", "TXT",
 ];
 
+// Accepted protocol names and the transport each one selects.
+// https_wireformat is kept as an alias: every DoH query is wire format now.
 const serverType = {
-  tls: 0,
-  https: 1,
-  tcp: 2,
-  udp: 3,
-  https_wireformat: 4,
+  tls: "tls",
+  https: "https",
+  tcp: "tcp",
+  udp: "udp",
+  https_wireformat: "https",
 };
 
 const classes = ["IN", "CH", "HS", "CS", "ANY"];
@@ -43,17 +45,18 @@ const normalizeDomain = (name) => {
 
 // Parses a resolver given as @[scheme://]host[:port][/path]. IPv6
 // addresses go in brackets: @udp://[2606:4700:4700::1111]:53.
-// Returns { dnsOver, serverName, port }; port is 0 when not given so the
-// transport's default applies. For DoH, serverName keeps the URL path.
+// Returns { protocol, server: { host, port, path } }. protocol is null when
+// no scheme is given; port is 0 when not given so the transport's default
+// applies; path is only set for DoH.
 const parseServer = (arg) => {
   let spec = arg.slice(1);
-  let scheme = "tcp";
+  let scheme = null;
   const sep = spec.indexOf("://");
   if (sep !== -1) {
     scheme = spec.slice(0, sep).toLowerCase();
     spec = spec.slice(sep + 3);
   }
-  if (!(scheme in serverType)) throw new ArgError(`Unknown resolver scheme: ${scheme}`);
+  if (scheme !== null && !(scheme in serverType)) throw new ArgError(`Unknown resolver scheme: ${scheme}`);
 
   const m = spec.match(/^(\[[^\]]+\]|[^:/[\]]+)(?::([^/]*))?(\/.*)?$/);
   if (!m) throw new ArgError(`Invalid resolver address: ${arg}`);
@@ -65,11 +68,10 @@ const parseServer = (arg) => {
     if (!(port >= 1 && port <= 65535)) throw new ArgError(`Invalid resolver port in ${arg}`);
   }
 
-  let serverName = rawHost.replace(/^\[|\]$/g, "");
-  if (scheme === "https" || scheme === "https_wireformat") {
-    serverName += path && path !== "/" ? path : "/dns-query";
-  }
-  return { dnsOver: serverType[scheme], serverName, port };
+  const server = { host: rawHost.replace(/^\[|\]$/g, ""), port };
+  const protocol = scheme && serverType[scheme];
+  if (protocol === "https") server.path = path && path !== "/" ? path : "/dns-query";
+  return { protocol, server };
 };
 
 const parseArgs = (argv) => {
@@ -90,10 +92,11 @@ const parseArgs = (argv) => {
     "--json": 0,
   };
   let types = [];
-  let serverName = "",
-    dnsOver = 1,
-    network_class = "IN",
-    port = 0;
+  // The last explicit protocol wins, whether it came from a resolver's
+  // scheme or from --protocol. A resolver without a scheme means TCP.
+  let protocol = null,
+    server = null,
+    network_class = "IN";
 
   for (let i = 1; i < argv.length; ++i) {
     const arg = argv[i];
@@ -101,22 +104,24 @@ const parseArgs = (argv) => {
       const type = arg.toUpperCase();
       if (!types.includes(type)) types.push(type);
     } else if (arg[0] === "@") {
-      ({ dnsOver, serverName, port } = parseServer(arg));
+      const parsed = parseServer(arg);
+      server = parsed.server;
+      if (parsed.protocol) protocol = parsed.protocol;
     } else if (arg in queries) {
       queries[arg] = 1;
     } else if (/^(-ptl|--protocol)=/.test(arg)) {
-      const protocol = arg.slice(arg.indexOf("=") + 1).toLowerCase();
-      if (!(protocol in serverType)) {
-        throw new ArgError(`Invalid protocol: ${protocol} (use ${Object.keys(serverType).join(", ")})`);
+      const name = arg.slice(arg.indexOf("=") + 1).toLowerCase();
+      if (!(name in serverType)) {
+        throw new ArgError(`Invalid protocol: ${name} (use ${Object.keys(serverType).join(", ")})`);
       }
-      dnsOver = serverType[protocol];
+      protocol = serverType[name];
     } else if (/^(-c|--class)=/.test(arg)) {
       network_class = arg.slice(arg.indexOf("=") + 1).toUpperCase();
       if (!classes.includes(network_class)) {
         throw new ArgError(`Invalid class: ${network_class} (use ${classes.join(", ")})`);
       }
     } else if (arg === "--wireformat") {
-      dnsOver = 4;
+      protocol = "https";
     } else {
       throw new ArgError(`Unknown parameter: ${arg}`);
     }
@@ -127,9 +132,8 @@ const parseArgs = (argv) => {
   return {
     domain,
     types,
-    serverName,
-    port,
-    dnsOver,
+    protocol: protocol || (server ? "tcp" : "https"),
+    server,
     networkClass: network_class,
     queries,
   };
