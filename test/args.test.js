@@ -43,3 +43,26 @@ test("rejects invalid domain names", () => {
 test("reverse needs an IP address", () => {
   assert.throws(() => parseArgs(["google.com", "-r"]), /not an IP address/);
 });
+
+test("resolver ports are parsed", () => {
+  const { parseServer } = require("../src/args");
+  assert.deepEqual(parseServer("@udp://1.1.1.1:5353"), { dnsOver: 3, serverName: "1.1.1.1", port: 5353 });
+  assert.deepEqual(parseServer("@udp://1.1.1.1"), { dnsOver: 3, serverName: "1.1.1.1", port: 0 });
+  assert.deepEqual(parseServer("@tcp://9.9.9.9:80"), { dnsOver: 2, serverName: "9.9.9.9", port: 80 });
+  assert.deepEqual(parseServer("@tcp://[2606:4700:4700::1111]:53"), { dnsOver: 2, serverName: "2606:4700:4700::1111", port: 53 });
+  assert.deepEqual(parseServer("@udp://[::1]"), { dnsOver: 3, serverName: "::1", port: 0 });
+  assert.deepEqual(parseServer("@9.9.9.9"), { dnsOver: 2, serverName: "9.9.9.9", port: 0 });
+});
+
+test("DoH resolvers keep their path and default to /dns-query", () => {
+  const { parseServer } = require("../src/args");
+  assert.deepEqual(parseServer("@https://dns.quad9.net:8443/dns-query"), { dnsOver: 1, serverName: "dns.quad9.net/dns-query", port: 8443 });
+  assert.equal(parseServer("@https://cloudflare-dns.com").serverName, "cloudflare-dns.com/dns-query");
+});
+
+test("bad resolvers are rejected", () => {
+  const { parseServer } = require("../src/args");
+  assert.throws(() => parseServer("@quic://1.1.1.1"), /Unknown resolver scheme/);
+  assert.throws(() => parseServer("@udp://1.1.1.1:abc"), /port/);
+  assert.throws(() => parseServer("@udp://1.1.1.1:70000"), ArgError);
+});

@@ -29,6 +29,37 @@ const normalizeDomain = (name) => {
   return ascii.split(".").every((l) => label.test(l)) ? ascii : null;
 };
 
+// Parses a resolver given as @[scheme://]host[:port][/path]. IPv6
+// addresses go in brackets: @udp://[2606:4700:4700::1111]:53.
+// Returns { dnsOver, serverName, port }; port is 0 when not given so the
+// transport's default applies. For DoH, serverName keeps the URL path.
+const parseServer = (arg) => {
+  let spec = arg.slice(1);
+  let scheme = "tcp";
+  const sep = spec.indexOf("://");
+  if (sep !== -1) {
+    scheme = spec.slice(0, sep).toLowerCase();
+    spec = spec.slice(sep + 3);
+  }
+  if (!(scheme in serverType)) throw new ArgError(`Unknown resolver scheme: ${scheme}`);
+
+  const m = spec.match(/^(\[[^\]]+\]|[^:/[\]]+)(?::([^/]*))?(\/.*)?$/);
+  if (!m) throw new ArgError(`Invalid resolver address: ${arg}`);
+  const [, rawHost, rawPort, path] = m;
+
+  let port = 0;
+  if (rawPort !== undefined) {
+    port = /^\d+$/.test(rawPort) ? Number(rawPort) : NaN;
+    if (!(port >= 1 && port <= 65535)) throw new ArgError(`Invalid resolver port in ${arg}`);
+  }
+
+  let serverName = rawHost.replace(/^\[|\]$/g, "");
+  if (scheme === "https" || scheme === "https_wireformat") {
+    serverName += path && path !== "/" ? path : "/dns-query";
+  }
+  return { dnsOver: serverType[scheme], serverName, port };
+};
+
 const parseArgs = (argv) => {
   const hostName = argv[0];
 
@@ -59,13 +90,7 @@ const parseArgs = (argv) => {
     if (allTypes.includes(arg)) {
       types.push(arg);
     } else if (arg[0] === "@") {
-      dnsOver = serverType[arg.substr(1, arg.indexOf(":") - 1)];
-      serverName = arg.substr(arg.indexOf("/") + 2);
-      if (serverName.indexOf(":") != -1) {
-        port = parseInt(serverName.substr(serverName.indexOf(":")));
-        serverName = serverName.substr(0, serverName.indexOf(":"));
-      }
-      if (dnsOver == undefined) dnsOver = 2;
+      ({ dnsOver, serverName, port } = parseServer(arg));
     } else if (arg in queries) {
       queries[arg] = 1;
     } else if (arg.indexOf("-ptl=") != -1) {
@@ -99,4 +124,4 @@ const parseArgs = (argv) => {
   };
 };
 
-module.exports = { parseArgs, ArgError, allTypes, normalizeDomain };
+module.exports = { parseArgs, ArgError, allTypes, normalizeDomain, parseServer };
