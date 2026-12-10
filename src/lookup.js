@@ -154,4 +154,4 @@ const lookup = async (opts) => {
   return !results.includes(null);
 };
 
-module.exports = { lookup, queryOne, encodeQuery, responseNotes, defaultServers };
+module.exports = { lookup, queryOne, DEFAULT_TIMEOUT, encodeQuery, responseNotes, defaultServers };

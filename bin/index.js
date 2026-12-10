@@ -5,6 +5,7 @@ const help = require("../help");
 const { parseArgs, ArgError } = require("../src/args");
 const { lookup } = require("../src/lookup");
 const { loadConfig } = require("../src/config");
+const { trace } = require("../src/trace");
 
 let opts;
 try {
@@ -22,6 +23,6 @@ if (opts.help) {
   process.exit(0);
 }
 
-lookup(opts).then((ok) => {
+(opts.trace ? trace(opts) : lookup(opts)).then((ok) => {
   if (!ok) process.exitCode = 1;
 });

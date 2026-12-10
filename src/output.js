@@ -37,10 +37,11 @@ const useColour = (option, stream = process.stdout, env = process.env) => {
 const visibleLength = (s) => s.replace(/\x1b\[[0-9;]*m/g, "").length;
 const pad = (s, width) => s + " ".repeat(Math.max(0, width - visibleLength(s)));
 
-const renderTable = (rows, { colour, time }) => {
+const renderTable = (rows, { colour, time, nameserver = true }) => {
   const plain = (s) => s;
   const c = colour ? style : { bold: plain, dim: plain, green: plain };
-  const header = ["NAME", "TYPE", "CLASS", "TTL", "ADDRESS", "NAMESERVER"];
+  const header = ["NAME", "TYPE", "CLASS", "TTL", "ADDRESS"];
+  if (nameserver) header.push("NAMESERVER");
   if (time) header.push("TIME");
 
   const body = rows.map((r) => {
@@ -54,8 +55,8 @@ const renderTable = (rows, { colour, time }) => {
       r.class,
       `${r.ttl}s`,
       fade(r.address),
-      c.dim(r.nameserver),
     ];
+    if (nameserver) cells.push(c.dim(r.nameserver));
     if (time) cells.push(formatTime(r.time_ms));
     return cells;
   });
