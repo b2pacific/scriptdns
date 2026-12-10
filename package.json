@@ -1,13 +1,19 @@
 {
     "name": "scriptdns",
     "version": "1.0.8",
-    "description": "A npm package to do DNS resolution using the Command Line",
+    "description": "Command-line DNS client: DoH, DoT, TCP and UDP, with --trace, DNSSEC flags and JSON output",
     "bin": {
         "scriptdns": "./bin/index.js"
     },
     "keywords": [
         "cli",
-        "dns"
+        "dns",
+        "dig",
+        "doh",
+        "dot",
+        "dns-over-https",
+        "dns-over-tls",
+        "dnssec"
     ],
     "homepage": "https://github.com/b2pacific/scriptdns",
     "bugs": {
@@ -27,8 +33,10 @@
         "dns-packet": "^5.6.1"
     },
     "files": [
-        "index.js",
-        "help.js",
+        "bin/",
         "src/"
-    ]
+    ],
+    "engines": {
+        "node": ">=20"
+    }
 }
