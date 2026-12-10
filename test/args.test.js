@@ -23,3 +23,23 @@ test("reverse lookup of an IP", () => {
 test("unknown parameters are rejected", () => {
   assert.throws(() => parseArgs(["google.com", "--nope"]), ArgError);
 });
+
+test("accepts any valid domain name", () => {
+  const { normalizeDomain } = require("../src/args");
+  for (const name of ["foo.technology", "localhost", "example.com.", "_dmarc.gmail.com", "a.b.c.d.io", "."]) {
+    assert.ok(normalizeDomain(name), name);
+  }
+  assert.equal(normalizeDomain("bücher.de"), "xn--bcher-kva.de");
+});
+
+test("rejects invalid domain names", () => {
+  const { normalizeDomain } = require("../src/args");
+  for (const name of ["", "-bad.com", "bad-.com", "a..b", "x".repeat(64) + ".com", "has space.com"]) {
+    assert.equal(normalizeDomain(name), null, name);
+  }
+  assert.throws(() => parseArgs(["has space.com"]), /Invalid domain name/);
+});
+
+test("reverse needs an IP address", () => {
+  assert.throws(() => parseArgs(["google.com", "-r"]), /not an IP address/);
+});

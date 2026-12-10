@@ -4,6 +4,7 @@
 // parsing rules can be tested without touching the network.
 
 const net = require("net");
+const url = require("url");
 
 const allTypes = ["AAAA", "A", "MX", "NS", "CNAME", "TXT", "SOA", "DNAME"];
 
@@ -17,20 +18,29 @@ const serverType = {
 
 class ArgError extends Error {}
 
+// Returns the domain in ASCII (punycode) form, or null if it is not a
+// valid DNS name. Any TLD length, single labels (localhost), a trailing
+// dot, underscores (_dmarc.example.com) and IDNs are all accepted.
+const normalizeDomain = (name) => {
+  if (name === ".") return name;
+  const ascii = url.domainToASCII(name.replace(/\.$/, ""));
+  if (!ascii || ascii.length > 253) return null;
+  const label = /^(?!-)[a-z0-9_-]{1,63}(?<!-)$/i;
+  return ascii.split(".").every((l) => label.test(l)) ? ascii : null;
+};
+
 const parseArgs = (argv) => {
   const hostName = argv[0];
 
-  if (hostName === "help") return { help: true };
+  if (!hostName || hostName === "help") return { help: true };
 
-  const res = hostName.match(
-    /(http(s)?:\/\/.)?(www\.)?[-a-zA-Z0-9@:%._\+~#=]{2,256}\.[a-z]{2,6}\b([-a-zA-Z0-9@:%_\+.~#?&//=]*)/g
-  );
-  if (res == null) {
-    if (net.isIP(hostName) && (argv[1] === "--reverse" || argv[1] === "-r")) {
-      return { reverse: true, domain: hostName };
-    }
-    throw new ArgError("Invalid URL format");
+  if (argv[1] === "--reverse" || argv[1] === "-r") {
+    if (!net.isIP(hostName)) throw new ArgError(`${hostName} is not an IP address`);
+    return { reverse: true, domain: hostName };
   }
+
+  const domain = normalizeDomain(hostName || "");
+  if (!domain) throw new ArgError(`Invalid domain name: ${hostName}`);
 
   const queries = {
     "--time": 0,
@@ -79,7 +89,7 @@ const parseArgs = (argv) => {
   if (types.length == 0) types = allTypes;
 
   return {
-    domain: hostName,
+    domain,
     types,
     serverName,
     port,
@@ -89,4 +99,4 @@ const parseArgs = (argv) => {
   };
 };
 
-module.exports = { parseArgs, ArgError, allTypes };
+module.exports = { parseArgs, ArgError, allTypes, normalizeDomain };
