@@ -71,3 +71,15 @@ test("record types are case-insensitive, de-duplicated and not limited to eight"
   assert.deepEqual(parseArgs(["example.com", "mx", "Txt", "MX"]).types, ["MX", "TXT"]);
   assert.deepEqual(parseArgs(["_sip._tcp.example.com", "SRV", "caa", "ptr", "ds"]).types, ["SRV", "CAA", "PTR", "DS"]);
 });
+
+test("--class and -c set the class, case-insensitively", () => {
+  assert.equal(parseArgs(["example.com", "--class=IN"]).networkClass, "IN");
+  assert.equal(parseArgs(["example.com", "-c=ch"]).networkClass, "CH");
+  assert.throws(() => parseArgs(["example.com", "--class=XX"]), /Invalid class/);
+});
+
+test("--protocol and -ptl pick the transport", () => {
+  assert.equal(parseArgs(["example.com", "--protocol=UDP"]).dnsOver, 3);
+  assert.equal(parseArgs(["example.com", "-ptl=tls"]).dnsOver, 0);
+  assert.throws(() => parseArgs(["example.com", "--protocol=quic"]), /Invalid protocol/);
+});

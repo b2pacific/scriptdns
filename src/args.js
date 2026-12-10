@@ -26,6 +26,8 @@ const serverType = {
   https_wireformat: 4,
 };
 
+const classes = ["IN", "CH", "HS", "CS", "ANY"];
+
 class ArgError extends Error {}
 
 // Returns the domain in ASCII (punycode) form, or null if it is not a
@@ -86,8 +88,6 @@ const parseArgs = (argv) => {
   const queries = {
     "--time": 0,
     "--json": 0,
-    "--google": 0,
-    "--cloudFlare": 0,
   };
   let types = [];
   let serverName = "",
@@ -104,21 +104,21 @@ const parseArgs = (argv) => {
       ({ dnsOver, serverName, port } = parseServer(arg));
     } else if (arg in queries) {
       queries[arg] = 1;
-    } else if (arg.indexOf("-ptl=") != -1) {
-      if (!(arg.substr(5) in serverType)) throw new ArgError("Invalid Protocol Type");
-      dnsOver = serverType[arg.substr(5)];
-    } else if (arg.indexOf("--protocol=") != -1) {
-      if (!(arg.substr(11) in serverType)) throw new ArgError("Invalid Protocol Type");
-      dnsOver = serverType[arg.substr(11)];
-    } else if (arg.indexOf("--class=") != -1) {
-      network_class = arg.substr(7);
-    } else if (arg.indexOf("-c=") != -1) {
-      console.log(arg.substr(3));
-      network_class = arg.substr(3);
+    } else if (/^(-ptl|--protocol)=/.test(arg)) {
+      const protocol = arg.slice(arg.indexOf("=") + 1).toLowerCase();
+      if (!(protocol in serverType)) {
+        throw new ArgError(`Invalid protocol: ${protocol} (use ${Object.keys(serverType).join(", ")})`);
+      }
+      dnsOver = serverType[protocol];
+    } else if (/^(-c|--class)=/.test(arg)) {
+      network_class = arg.slice(arg.indexOf("=") + 1).toUpperCase();
+      if (!classes.includes(network_class)) {
+        throw new ArgError(`Invalid class: ${network_class} (use ${classes.join(", ")})`);
+      }
     } else if (arg === "--wireformat") {
       dnsOver = 4;
     } else {
-      throw new ArgError(`Unknow parameter ${arg}`);
+      throw new ArgError(`Unknown parameter: ${arg}`);
     }
   }
 

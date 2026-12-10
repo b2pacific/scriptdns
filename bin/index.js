@@ -15,8 +15,9 @@ try {
   opts = parseArgs(process.argv.slice(2));
 } catch (err) {
   if (!(err instanceof ArgError)) throw err;
-  console.log(err.message);
-  process.exit(0);
+  console.error(`scriptdns: ${err.message}`);
+  console.error("Run `scriptdns help` for usage.");
+  process.exit(2);
 }
 
 if (opts.help) {
