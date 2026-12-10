@@ -25,7 +25,7 @@
         "url": "https://github.com/b2pacific/scriptdns"
     },
     "scripts": {
-        "test": "node --test test/"
+        "test": "node --test"
     },
     "author": "Prashant Pandey",
     "license": "MIT",
