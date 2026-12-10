@@ -2,237 +2,151 @@
 <p align="center">
   <h2 align="center">scriptDns</h2>
   <p align="center">
-    <i>Command-line DNS client written in JS</i>
+    <i>A command-line DNS client written in JavaScript</i>
   </p>
 </p>
 
 ---
 
-**scriptDns** is a command-line DNS client written in Javascript. It can query a DNS server for a domain and output the result on the command line in a human readable format and even perform a reverse DNS lookup for an IPv4 or IPv6 address.
+**scriptDns** queries DNS servers from the command line, like `dig`, and prints the answers in a compact, readable table. It speaks plain DNS over UDP and TCP, DNS over TLS and DNS over HTTPS, and it can trace a name from the root servers down.
+
+```console
+$ scriptdns MX github.com @9.9.9.9
+NAME        TYPE  CLASS  TTL   ADDRESS                                   NAMESERVER
+github.com  MX    IN     300s  0 github-com.mail.protection.outlook.com  9.9.9.9:53
+```
 
 ## Features
 
-- Human readable output - in table format.
-- Supports **JSON** format.
-- Supports DNS over multiple protocols:
-  - DNS over **HTTPS** (DoH)
-  - DNS over **TLS** (DoT)
-  - DNS over **TCP**
-  - DNS over **UDP**
-  - DNS over **HTTPS** in wireformat
-- Can query any custom DNS resolver of your choice over any protocol.
+- Compact, coloured output, with `--short` for scripts and `--json` for `jq`.
+- DNS over **UDP**, **TCP**, **TLS** (RFC 7858) and **HTTPS** (RFC 8484, HTTP/2 with an HTTP/1.1 fallback).
+- Arguments in any order, any record type (SRV, CAA, DS, DNSKEY, TLSA, ...), and several domains, types and resolvers in one run.
+- `--trace`: follow the delegation chain from the root servers, like `dig +trace`.
+- Reverse lookups over any transport, IPv4 and IPv6.
+- DNSSEC and EDNS flags (`--do`, `--cd`, `--nsid`, `--ecs`), with Extended DNS Errors shown when a lookup fails.
+- Defaults from a config file or environment variables.
+- One small dependency ([dns-packet](https://github.com/mafintosh/dns-packet)).
 
 ## Installation
 
-You can install it globally in your System only and only if you have node js and npm already installed on your System.
+Requires Node.js 20 or newer.
 
 ```bash
-$ npm install -g scriptdns
+npm install -g scriptdns
 ```
 
-## Usage Examples
-
-**Note: The domain name to be queried should always be the first argument**
-
-**Do a simple DNS Lookup for `google.com`**
-
-Run scriptdns help to get list of all the available commands
+## Usage
 
 ```bash
-$ scriptdns google.com A
-┌─────────┬──────────────┬────────────┬───────────────┬─────┬───────┬───────────────────┬───────────┐
-│ (index) │     name     │ query type │ response type │ ttl │ class │      address      │  server   │
-├─────────┼──────────────┼────────────┼───────────────┼─────┼───────┼───────────────────┼───────────┤
-│    0    │ 'google.com' │    'A'     │      'A'      │ 233 │ 'IN'  │ '142.250.192.110' │ '1.1.1.1' │
-└─────────┴──────────────┴────────────┴───────────────┴─────┴───────┴───────────────────┴───────────┘
+scriptdns example.com                       # A records, over DoH to Cloudflare
+scriptdns example.com AAAA MX TXT           # several types
+scriptdns MX github.com @9.9.9.9            # any order; resolver without a scheme uses TCP
+scriptdns example.com @udp://1.1.1.1        # plain DNS over UDP
+scriptdns example.com @tls://1.1.1.1        # DNS over TLS
+scriptdns example.com @https://dns.quad9.net/dns-query
+scriptdns example.com @udp://1.1.1.1 @udp://8.8.8.8   # compare two resolvers
+scriptdns -x 8.8.8.8                        # reverse lookup
+scriptdns example.com --trace               # iterate from the root servers
+scriptdns cloudflare.com --do               # include RRSIG records
 ```
 
-**Querying more than one type**
+`scriptdns --help` lists every option.
 
-```
-$ scriptdns youtube.com A MX
-┌─────────┬───────────────┬────────────┬───────────────┬─────┬───────┬───────────────────────────────┬───────────┐
-│ (index) │     name      │ query type │ response type │ ttl │ class │            address            │  server   │
-├─────────┼───────────────┼────────────┼───────────────┼─────┼───────┼───────────────────────────────┼───────────┤
-│    0    │ 'youtube.com' │    'A'     │      'A'      │ 101 │ 'IN'  │       '142.250.76.174'        │ '1.1.1.1' │
-│    1    │ 'youtube.com' │    'MX'    │     'MX'      │ 600 │ 'IN'  │ '40 alt3.aspmx.l.google.com.' │ '1.1.1.1' │
-│    2    │ 'youtube.com' │    'MX'    │     'MX'      │ 600 │ 'IN'  │ '30 alt2.aspmx.l.google.com.' │ '1.1.1.1' │
-│    3    │ 'youtube.com' │    'MX'    │     'MX'      │ 600 │ 'IN'  │ '20 alt1.aspmx.l.google.com.' │ '1.1.1.1' │
-│    4    │ 'youtube.com' │    'MX'    │     'MX'      │ 600 │ 'IN'  │   '10 aspmx.l.google.com.'    │ '1.1.1.1' │
-│    5    │ 'youtube.com' │    'MX'    │     'MX'      │ 600 │ 'IN'  │ '50 alt4.aspmx.l.google.com.' │ '1.1.1.1' │
-└─────────┴───────────────┴────────────┴───────────────┴─────┴───────┴───────────────────────────────┴───────────┘
-```
+### Resolvers
 
-**Using a different DNS resolver**
+Give a resolver as `@[scheme://]host[:port][/path]` (or with `-n`). IPv6 addresses go in brackets: `@udp://[2606:4700:4700::1111]`.
 
-```bash
-$ scriptdns github.com @tcp://9.9.9.9:53 A NS
-┌─────────┬──────────────┬────────────┬───────────────┬─────┬───────┬───────────────────────────┬──────────────┐
-│ (index) │     name     │ query type │ response type │ ttl │ class │          address          │    server    │
-├─────────┼──────────────┼────────────┼───────────────┼─────┼───────┼───────────────────────────┼──────────────┤
-│    0    │ 'github.com' │    'A'     │      'A'      │ 60  │ 'IN'  │      '13.234.210.38'      │ '9.9.9.9:53' │
-│    1    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │  'ns-421.awsdns-52.com'   │ '9.9.9.9:53' │
-│    2    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │   'dns3.p08.nsone.net'    │ '9.9.9.9:53' │
-│    3    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │  'ns-1283.awsdns-32.org'  │ '9.9.9.9:53' │
-│    4    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │   'dns2.p08.nsone.net'    │ '9.9.9.9:53' │
-│    5    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │   'dns4.p08.nsone.net'    │ '9.9.9.9:53' │
-│    6    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │  'ns-520.awsdns-01.net'   │ '9.9.9.9:53' │
-│    7    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │ 'ns-1707.awsdns-21.co.uk' │ '9.9.9.9:53' │
-│    8    │ 'github.com' │    'NS'    │     'NS'      │ 150 │ 'IN'  │   'dns1.p08.nsone.net'    │ '9.9.9.9:53' │
-└─────────┴──────────────┴────────────┴───────────────┴─────┴───────┴───────────────────────────┴──────────────┘
-```
+| Scheme     | Protocol                                   | Default port |
+| ---------- | ------------------------------------------ | ------------ |
+| `udp://`   | DNS over UDP, retried over TCP if truncated | 53           |
+| `tcp://`   | DNS over TCP (also used with no scheme)    | 53           |
+| `tls://`   | DNS over TLS                               | 853          |
+| `https://` | DNS over HTTPS, path `/dns-query` by default | 443          |
 
-**Running the same Query as above but now the output should be displayed in JSON**
+With no resolver, queries go over DoH to Cloudflare, falling back to Google. `-p/--protocol` picks the protocol for the default resolvers and for resolvers given without a scheme.
 
-```bash
-$ scriptdns github.com @tcp://9.9.9.9:53 A NS --json
+### Output
+
+```console
+$ scriptdns example.com AAAA --short
+2606:4700:10::ac42:93f3
+2606:4700:10::6814:179a
+
+$ scriptdns example.com --json
 [
   {
-    name: 'github.com',
-    'query type': 'A',
-    'response type': 'A',
-    ttl: 23,
-    class: 'IN',
-    address: '13.234.210.38',
-    server: '9.9.9.9:53'
+    "name": "example.com",
+    "type": "A",
+    "class": "IN",
+    "ttl": 122,
+    "address": "172.66.147.243",
+    "nameserver": "cloudflare-dns.com/dns-query",
+    "section": "answer",
+    "query_type": "A"
   },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'ns-421.awsdns-52.com',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'dns3.p08.nsone.net',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'ns-1283.awsdns-32.org',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'dns2.p08.nsone.net',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'dns4.p08.nsone.net',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'ns-520.awsdns-01.net',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'ns-1707.awsdns-21.co.uk',
-    server: '9.9.9.9:53'
-  },
-  {
-    name: 'github.com',
-    'query type': 'NS',
-    'response type': 'NS',
-    ttl: 113,
-    class: 'IN',
-    address: 'dns1.p08.nsone.net',
-    server: '9.9.9.9:53'
-  }
+  ...
 ]
 ```
 
-**Query DNS records for `facebook.com` over tcp and Output the Response Time for this request**
+`--time` adds how long each query took. Colour is used on a terminal unless `NO_COLOR` is set; `--color` and `--no-color` force it. Response codes such as NXDOMAIN, the server's NSID and Extended DNS Errors go to stderr, so stdout stays clean for piping.
+
+### Trace
+
+```console
+$ scriptdns www.github.com --trace
+;; . answered by i.root-servers.net (192.36.148.17) in 312ms
+NAME  TYPE  CLASS  TTL      ADDRESS
+com   NS    IN     172800s  a.gtld-servers.net
+...
+
+;; com answered by l.gtld-servers.net (192.41.162.30) in 127ms
+NAME        TYPE  CLASS  TTL      ADDRESS
+github.com  NS    IN     172800s  dns1.p08.nsone.net
+...
+
+;; github.com answered by dns4.p08.nsone.net (198.51.45.72) in 132ms
+NAME            TYPE   CLASS  TTL    ADDRESS
+www.github.com  CNAME  IN     3600s  github.com
+github.com      A      IN     60s    135.235.149.144
+```
+
+## Configuration
+
+Defaults can go in `~/.config/scriptdns/config.json` (`$XDG_CONFIG_HOME` is honoured) or `~/.scriptdns.json`:
+
+```json
+{
+  "nameserver": ["tls://1.1.1.1"],
+  "type": ["A", "AAAA"],
+  "timeout": "2s",
+  "color": false
+}
+```
+
+The same settings can be set with environment variables: `SCRIPTDNS_NAMESERVER`, `SCRIPTDNS_PROTOCOL`, `SCRIPTDNS_TYPE`, `SCRIPTDNS_CLASS`, `SCRIPTDNS_TIMEOUT`, `SCRIPTDNS_JSON`, `SCRIPTDNS_SHORT`, `SCRIPTDNS_TIME` and `SCRIPTDNS_COLOR`. Lists are comma-separated. Use `--config=PATH` or `SCRIPTDNS_CONFIG` to load another file.
+
+Precedence, lowest to highest: built-in defaults, config file, environment, command line.
+
+## Exit status
+
+`0` on success (including NXDOMAIN), `1` if a query failed (timeout, connection error), `2` for bad usage.
+
+## Upgrading from 1.x
+
+- With no type, only A records are queried (1.x queried eight types). Name the types you want.
+- The table no longer uses `console.table`, and the JSON keys changed to `name`, `type`, `class`, `ttl`, `address`, `nameserver`, `section`, `query_type` and `time_ms`. 1.x never printed valid JSON, so nothing could parse the old keys.
+- Default DoH queries use the standard wire format instead of Cloudflare's and Google's JSON APIs. `--wireformat` is still accepted but changes nothing.
+- `--reverse` sends PTR queries through the chosen resolver instead of the system resolver.
+
+## Development
 
 ```bash
-$ scriptdns facebook --protocol=tcp --time A AAAA
-┌─────────┬────────────────┬────────────┬───────────────┬─────┬───────┬───────────────────────────────────────┬──────────────┬──────┐
-│ (index) │      name      │ query type │ response type │ ttl │ class │                address                │    server    │ time │
-├─────────┼────────────────┼────────────┼───────────────┼─────┼───────┼───────────────────────────────────────┼──────────────┼──────┤
-│    0    │ 'facebook.com' │    'A'     │      'A'      │ 238 │ 'IN'  │             '31.13.79.35'             │ '8.8.8.8:53' │ 44.5 │
-│    1    │ 'facebook.com' │   'AAAA'   │    'AAAA'     │ 299 │ 'IN'  │ '2a03:2880:f12f:183:face:b00c:0:25de' │ '8.8.8.8:53' │  42  │
-└─────────┴────────────────┴────────────┴───────────────┴─────┴───────┴───────────────────────────────────────┴──────────────┴──────┘
+npm install
+npm test
 ```
 
-**Perform a revers DNS lookup for `157.240.23.35`**
+The tests use local fake DNS servers and need no network.
 
-```bash
-$ scriptdns 157.240.23.35 --reverse
-IP  157.240.23.35
-Hostnames:
-edge-star-mini-shv-01-maa2.facebook.com
-```
-
-**In case a DNS server address is not provided, then either google or cloudflare's DNS server is used**
-
-### Transport Options
-
-The transport over which the DNS request must be made should be provided either before the DNS server url or with the -ptl or --protocol query option.
-
-## Example
-
-@tcp://1.1.1.1 or -ptl=tcp or --protocol=tcp
-
-**If no Protocol is provided then by default DNS over HTTPS is used**
-
-```
-   @udp://	  eg: @udp://1.1.1.1 initiates a UDP resolver for 1.1.1.1:53.
-   @tcp://	  eg: @tcp://1.1.1.1 initiates a TCP resolver for 1.1.1.1:53.
-   @https://	eg: @https://cloudflare-dns.com/dns-query initiates a DOH resolver for Cloudflare DoH server.
-   @tls://	  eg: @tls://1.1.1.1 initiates a DoT resolver for 1.1.1.1:853.
-```
-
-### Resolver Options
-
-```
-  -r, --reverse   Do reverse lookup of an IPv4 or IPv6 address. Returns a list of hostnames.
-  --wireformat    Send the request and receives the response from the DNS server in wire format defined in RFC1035.
-
-```
-
-### Query Options
-
-```
-  -ptl, --protocol=PROTOCOL       Protocol over which you want to connect to the DNS Server (tcp, https, udp, tls).
-  -c, --class=CLASS               Network class of the DNS record (IN, CH, HS etc).
-```
-
-### Output Options
-
-```
-  --json                      Format the output as JSON.
-  --time                      Shows how long the response took from the server.
-```
-
-### License 
+## License
 
 MIT
