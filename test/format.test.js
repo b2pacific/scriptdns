@@ -40,6 +40,10 @@ test("rows cover answers and authorities, each with the full query time", () => 
   );
   const rows = toRows(packet, { server: "1.1.1.1:53", elapsed: 42.4, showTime: true });
   assert.equal(rows.length, 3);
-  assert.deepEqual(rows.map((r) => r.time), [42.4, 42.4, 42.4]);
-  assert.equal(rows[2]["response type"], "NS");
+  assert.deepEqual(rows.map((r) => r.time_ms), [42.4, 42.4, 42.4]);
+  assert.deepEqual(rows.map((r) => r.section), ["answer", "answer", "authority"]);
+  assert.deepEqual(rows[2], {
+    name: "example.com", type: "NS", class: "IN", ttl: 300, address: "ns1.example.com",
+    nameserver: "1.1.1.1:53", section: "authority", query_type: "A", time_ms: 42.4,
+  });
 });

@@ -70,23 +70,30 @@ const renderData = (type, data) => {
 
 const formatTime = (ms) => `${ms < 10 ? ms.toFixed(1) : Math.round(ms)}ms`;
 
-// Returns one row per answer and authority record.
+// Returns one row per answer and authority record. Keys are plain
+// identifiers so the JSON output is easy to use with jq.
 const toRows = (packet, { server, elapsed, showTime }) => {
   const queryType = packet.questions[0] ? packet.questions[0].type : "";
-  return [...(packet.answers || []), ...(packet.authorities || [])].map((rr) => {
-    const row = {
-      name: rr.name,
-      "query type": queryType,
-      "response type": rr.type,
-      ttl: rr.ttl,
-      class: rr.class,
-      address: renderData(rr.type, rr.data),
-      server,
-    };
-    // A number of milliseconds; the table view adds the unit.
-    if (showTime) row.time = Math.round(elapsed * 10) / 10;
-    return row;
-  });
+  const sections = [
+    ["answer", packet.answers || []],
+    ["authority", packet.authorities || []],
+  ];
+  return sections.flatMap(([section, records]) =>
+    records.map((rr) => {
+      const row = {
+        name: rr.name,
+        type: rr.type,
+        class: rr.class,
+        ttl: rr.ttl,
+        address: renderData(rr.type, rr.data),
+        nameserver: server,
+        section,
+        query_type: queryType,
+      };
+      if (showTime) row.time_ms = Math.round(elapsed * 10) / 10;
+      return row;
+    })
+  );
 };
 
 module.exports = { toRows, renderData, formatTime, base32hex };

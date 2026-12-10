@@ -93,7 +93,7 @@ const lookup = async (opts) => {
   const rows = results.filter(Boolean).flat();
   if (rows.length) {
     if (opts.json) console.log(JSON.stringify(rows, null, 2));
-    else console.table(rows.map((r) => ("time" in r ? { ...r, time: formatTime(r.time) } : r)));
+    else console.table(rows.map((r) => ("time_ms" in r ? { ...r, time_ms: formatTime(r.time_ms) } : r)));
   }
   return !results.includes(null);
 };
