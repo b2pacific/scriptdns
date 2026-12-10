@@ -153,6 +153,7 @@ const boolFlags = {
   "--no-color": "noColor",
   "--wireformat": "wireformat",
   "-h": "help", "--help": "help",
+  "-v": "version", "--version": "version",
   "--do": "dnssec", "--dnssec": "dnssec",
   "--cd": "cd",
   "--ad": "ad",
@@ -179,7 +180,7 @@ const parseArgs = (argv, defaults = {}) => {
   const types = [];
   const servers = [];
   // color stays undefined unless asked for, meaning "decide from the terminal".
-  const opts = { json: false, short: false, trace: false, time: false, reverse: false, help: false, color: undefined };
+  const opts = { version: false, json: false, short: false, trace: false, time: false, reverse: false, help: false, color: undefined };
   // The last explicit protocol wins, whether it came from a resolver's
   // scheme or from --protocol. A resolver without a scheme means TCP.
   let protocol = null;
@@ -266,6 +267,7 @@ const parseArgs = (argv, defaults = {}) => {
     }
   }
 
+  if (opts.version) return { version: true };
   if (opts.help || names.length === 0) return { help: true };
 
   try {

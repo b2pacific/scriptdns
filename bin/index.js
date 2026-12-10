@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 
-const help = require("../help");
+const { help, version } = require("../src/help");
 
 const { parseArgs, ArgError } = require("../src/args");
 const { lookup } = require("../src/lookup");
@@ -16,6 +16,11 @@ try {
   console.error(`scriptdns: ${err.message}`);
   console.error("Run `scriptdns help` for usage.");
   process.exit(2);
+}
+
+if (opts.version) {
+  console.log(`scriptdns ${version}`);
+  process.exit(0);
 }
 
 if (opts.help) {

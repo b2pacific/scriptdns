@@ -156,3 +156,8 @@ test("EDNS flags and options", () => {
   assert.throws(() => parseSubnet("10.0.0.0/33"), /Invalid client subnet/);
   assert.throws(() => parseSubnet("example.com/24"), /Invalid client subnet/);
 });
+
+test("--version", () => {
+  assert.deepEqual(parseArgs(["-v"]), { version: true });
+  assert.deepEqual(parseArgs(["example.com", "--version"]), { version: true });
+});
