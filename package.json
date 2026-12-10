@@ -3,7 +3,7 @@
     "version": "2.0.0",
     "description": "Command-line DNS client: DoH, DoT, TCP and UDP, with --trace, DNSSEC flags and JSON output",
     "bin": {
-        "scriptdns": "./bin/index.js"
+        "scriptdns": "bin/index.js"
     },
     "keywords": [
         "cli",
@@ -22,7 +22,7 @@
     },
     "repository": {
         "type": "git",
-        "url": "https://github.com/b2pacific/scriptdns"
+        "url": "git+https://github.com/b2pacific/scriptdns.git"
     },
     "scripts": {
         "test": "node --test"
