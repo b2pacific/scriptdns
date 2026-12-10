@@ -30,7 +30,7 @@ const cloudFlareGet = () => {
       },
     ],
   });
-  const final_query = Buffer.from(dnsQuery).toString("base64");
+  const final_query = Buffer.from(dnsQuery).toString("base64url");
   const path = `/dns-query?dns=${final_query}`;
   let date;
   const options = {
@@ -137,7 +137,7 @@ const googleGet = () => {
     ],
   });
 
-  const final_query = Buffer.from(dnsQuery).toString("base64");
+  const final_query = Buffer.from(dnsQuery).toString("base64url");
 
   const path = `/dns-query?dns=${final_query}`;
   let date;
