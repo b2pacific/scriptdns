@@ -100,6 +100,15 @@ const valueFlags = {
   "-n": "nameserver", "--nameserver": "nameserver",
   "-c": "class", "--class": "class",
   "-p": "protocol", "-ptl": "protocol", "--protocol": "protocol",
+  "--timeout": "timeout",
+};
+
+// Reads a duration such as 500ms, 2s or 2 (seconds) into milliseconds.
+const parseDuration = (value) => {
+  const m = String(value).trim().match(/^(\d+(?:\.\d+)?)(ms|s)?$/);
+  const ms = m ? Number(m[1]) * (m[2] === "ms" ? 1 : 1000) : NaN;
+  if (!(ms > 0)) throw new ArgError(`Invalid timeout: ${value} (use e.g. 500ms or 2s)`);
+  return ms;
 };
 
 // Flags that are on or off.
@@ -133,6 +142,7 @@ const parseArgs = (argv) => {
   // scheme or from --protocol. A resolver without a scheme means TCP.
   let protocol = null;
   let networkClass = "IN";
+  let timeout;
 
   const addType = (value) => {
     const type = value.toUpperCase();
@@ -150,6 +160,9 @@ const parseArgs = (argv) => {
         return value.split(",").forEach(addType);
       case "query":
         return names.push(value);
+      case "timeout":
+        timeout = parseDuration(value);
+        return;
       case "nameserver":
         return addServer(value);
       case "class":
@@ -223,7 +236,8 @@ const parseArgs = (argv) => {
     short: opts.short,
     time: opts.time,
     color: opts.color,
+    timeout,
   };
 };
 
-module.exports = { parseArgs, ArgError, defaultTypes, queryTypes, normalizeDomain, parseServer, ptrName };
+module.exports = { parseArgs, ArgError, defaultTypes, queryTypes, normalizeDomain, parseServer, ptrName, parseDuration };

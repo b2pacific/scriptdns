@@ -134,3 +134,14 @@ test("--protocol and -ptl pick the transport", () => {
 test("A is queried when no type is given", () => {
   assert.deepEqual(parseArgs(["example.com"]).types, ["A"]);
 });
+
+test("--timeout takes a duration", () => {
+  const { parseDuration } = require("../src/args");
+  assert.equal(parseDuration("500ms"), 500);
+  assert.equal(parseDuration("2s"), 2000);
+  assert.equal(parseDuration("1.5"), 1500);
+  assert.throws(() => parseDuration("soon"), /Invalid timeout/);
+  assert.throws(() => parseDuration("0"), /Invalid timeout/);
+  assert.equal(parseArgs(["example.com", "--timeout", "250ms"]).timeout, 250);
+  assert.equal(parseArgs(["example.com"]).timeout, undefined);
+});
