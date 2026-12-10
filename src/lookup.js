@@ -6,7 +6,8 @@
 const dnsPacket = require("dns-packet");
 const crypto = require("crypto");
 const transports = require("./transports");
-const { toRows, formatTime } = require("./format");
+const { toRows } = require("./format");
+const { print } = require("./output");
 
 const DEFAULT_TIMEOUT = 5000;
 
@@ -90,11 +91,7 @@ const lookup = async (opts) => {
   }
   const results = await Promise.all(jobs);
 
-  const rows = results.filter(Boolean).flat();
-  if (rows.length) {
-    if (opts.json) console.log(JSON.stringify(rows, null, 2));
-    else console.table(rows.map((r) => ("time_ms" in r ? { ...r, time_ms: formatTime(r.time_ms) } : r)));
-  }
+  print(results.filter(Boolean).flat(), opts);
   return !results.includes(null);
 };
 

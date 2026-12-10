@@ -107,6 +107,8 @@ const boolFlags = {
   "-r": "reverse", "-x": "reverse", "--reverse": "reverse",
   "-J": "json", "--json": "json",
   "--time": "time",
+  "--color": "color",
+  "--no-color": "noColor",
   "--wireformat": "wireformat",
   "-h": "help", "--help": "help",
 };
@@ -124,7 +126,8 @@ const parseArgs = (argv) => {
   const names = [];
   const types = [];
   const servers = [];
-  const opts = { json: false, time: false, reverse: false, help: false };
+  // color stays undefined unless asked for, meaning "decide from the terminal".
+  const opts = { json: false, time: false, reverse: false, help: false, color: undefined };
   // The last explicit protocol wins, whether it came from a resolver's
   // scheme or from --protocol. A resolver without a scheme means TCP.
   let protocol = null;
@@ -178,6 +181,7 @@ const parseArgs = (argv) => {
       setFlag(valueFlags[flagName], value);
     } else if (boolFlags[arg]) {
       if (boolFlags[arg] === "wireformat") protocol = "https";
+      else if (boolFlags[arg] === "noColor") opts.color = false;
       else opts[boolFlags[arg]] = true;
     } else if (arg.startsWith("@")) {
       addServer(arg);
@@ -216,6 +220,7 @@ const parseArgs = (argv) => {
     networkClass,
     json: opts.json,
     time: opts.time,
+    color: opts.color,
   };
 };
 
